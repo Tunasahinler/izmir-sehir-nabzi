@@ -85,6 +85,34 @@ a:hover { text-decoration-thickness: 2px; }
   flex-direction: column;
   gap: 36px;
 }
+.side-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.side-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.side-toggle:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.side-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.side-toggle .chev { transform-origin: 12px 10px; transition: transform .15s ease-out; }
+
+/* Closed menu: a narrow strip with the logo and the button that opens it again */
+.menu-closed .layout { grid-template-columns: 64px minmax(0, 1fr); }
+.menu-closed .side { padding: 28px 12px 24px; align-items: center; }
+.menu-closed .side-top { flex-direction: column; gap: 16px; }
+.menu-closed .brand span,
+.menu-closed .sections,
+.menu-closed .side-note { display: none; }
+.menu-closed .side-toggle .chev { transform: scaleX(-1); }
+.menu-closed main { max-width: 1180px; }
+
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; font-stretch: var(--semi); font-size: 19px; letter-spacing: -0.01em; line-height: 1.15; }
 .sections { display: grid; gap: 4px; }
 .sections a {
@@ -170,7 +198,7 @@ h4, .h4 { font-size: 1.15rem; line-height: 1.2; font-weight: 650; }
 .gauge:hover .g-name { color: var(--ink); }
 
 @keyframes fill { from { transform: scaleY(0); } }
-@media (prefers-reduced-motion: reduce) { .g-water { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .g-water { animation: none; } .side-toggle .chev { transition: none; } }
 
 .gauge-key { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); margin: 22px 0 0; }
 .key-tick { display: inline-block; width: 18px; height: 2px; background: var(--ink); }
@@ -411,7 +439,12 @@ h4, .h4 { font-size: 1.15rem; line-height: 1.2; font-weight: 650; }
 /* ---------- Narrow screens: the menu becomes a bar at the top ---------- */
 @media (max-width: 900px) {
   :root { --gutter: 20px; }
-  .layout { display: block; }
+  .layout, .menu-closed .layout { display: block; }
+  .side-toggle { display: none; }
+  .menu-closed .side { align-items: stretch; padding: 12px var(--gutter) 0; }
+  .menu-closed .side-top { flex-direction: row; }
+  .menu-closed .brand span { display: inline; }
+  .menu-closed .sections { display: flex; }
   .side {
     height: auto;
     z-index: 10;

@@ -28,6 +28,10 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const dayLabel = (s) => fmtDay.format(parseDate(s));
 const shortMonth = (d) => fmtMonth.format(d).replace(".", "");
 const MONTHS = Array.from({ length: 12 }, (_, i) => fmtMonthLong.format(new Date(2001, i, 1)));
+// Inside a sentence Turkish writes month names in lower case ("şubatta"), unlike in dates.
+const monthName = (i) => MONTHS[i].toLocaleLowerCase("tr");
+const MONTHS_IN = ["ocakta", "şubatta", "martta", "nisanda", "mayısta", "haziranda",
+  "temmuzda", "ağustosta", "eylülde", "ekimde", "kasımda", "aralıkta"];
 
 function titleCase(text) {
   return text.toLocaleLowerCase("tr").replace(/(^|[\s(\-\/])(\S)/g, (_, a, b) => a + b.toLocaleUpperCase("tr"));
@@ -35,6 +39,9 @@ function titleCase(text) {
 
 const UNITS = { KG: "kg", ADET: "adet", "BAĞ": "bağ" };
 const unitLabel = (u) => UNITS[u] || u.toLocaleLowerCase("tr");
+// "55,00 TL kilosu" reads like the market crier, "55,00 TL / kg" like a database.
+const UNIT_PHRASES = { KG: "kilosu", ADET: "tanesi", "BAĞ": "bağı" };
+const unitPhrase = (u) => UNIT_PHRASES[u] || `/ ${unitLabel(u)}`;
 const MARKETS = { produce: "Sebze-meyve", fish: "Balık" };
 
 // The municipality writes station names without Turkish letters.
@@ -48,6 +55,7 @@ const stationName = (s) => STATIONS[s.toUpperCase()] || titleCase(s);
 
 // WHO 2021 air quality guidelines, 24-hour mean (µg/m³).
 const WHO_DAILY = { PM10: 45, SO2: 40 };
+const POLLUTANTS = { PM10: "ince toz (PM10)", SO2: "kükürt dioksit (SO2)" };
 
 // ---------- Small helpers ----------
 async function getJSON(path, params = {}, signal) {
@@ -281,7 +289,7 @@ function renderTable(host, rows, columns, max = 400) {
     el("tbody", {}, ...shown.map((r) => el("tr", {}, ...columns.map((c) => el("td", { text: c.format(r) }))))),
   );
   host.replaceChildren(el("div", { class: "table-scroll" }, table));
-  if (rows.length > max) host.append(el("p", { class: "note", text: `Son ${max} gün gösteriliyor; tamamı API'de.` }));
+  if (rows.length > max) host.append(el("p", { class: "note", text: `Burada son ${max} gün var; tamamı API'de.` }));
 }
 
 // Re-draw charts when their width changes (phone rotation, window resize, a section shown).
@@ -328,6 +336,19 @@ function route(moveFocus) {
 }
 window.addEventListener("hashchange", () => route(true));
 
+// The menu can be closed to a narrow strip; the choice is remembered in this browser.
+const sideToggle = $("#side-toggle");
+function showMenu(open, remember) {
+  document.documentElement.classList.toggle("menu-closed", !open);
+  const label = open ? "Menüyü kapat" : "Menüyü aç";
+  sideToggle.setAttribute("aria-expanded", String(open));
+  sideToggle.setAttribute("aria-label", label);
+  sideToggle.title = label;
+  if (remember) { try { localStorage.setItem("menu", open ? "open" : "closed"); } catch { /* private mode */ } }
+}
+sideToggle.addEventListener("click", () => showMenu(document.documentElement.classList.contains("menu-closed"), true));
+showMenu(!document.documentElement.classList.contains("menu-closed"), false);
+
 // ---------- Dams: the city's total water, year over year ----------
 const REF_YEAR = 2000;      // a leap year, so every month and day of any year has a place on the x axis
 const refTime = (iso) => { const [, m, d] = iso.split("-").map(Number); return new Date(REF_YEAR, m - 1, d).getTime(); };
@@ -337,24 +358,23 @@ async function loadTotal() {
   try {
     total = await cached("/api/dams/total");
   } catch {
-    $("#dam-headline").textContent = "Baraj verileri şu an yüklenemedi.";
+    $("#dam-headline").textContent = "Baraj verilerine şu an ulaşamadık";
     $("#dam-sub").textContent = "Birkaç dakika sonra sayfayı yenileyin.";
     return;
   }
   const today = isoDate(new Date());
   const yesterday = isoDate(addDays(new Date(), -1));
-  $("#dam-headline").textContent = total.date === today
-    ? `İzmir'in barajlarında bugün ${million(total.water_m3)} kullanılabilir su var.`
-    : total.date === yesterday
-      ? `İzmir'in barajlarında dün ${million(total.water_m3)} kullanılabilir su vardı.`
-      : `İzmir'in barajlarında ${dayLabel(total.date)} ölçümüne göre ${million(total.water_m3)} kullanılabilir su vardı.`;
+  const when = total.date === today ? "Bugünkü ölçüme" : total.date === yesterday ? "Dünkü ölçüme" : `${fmtDayMonth.format(parseDate(total.date))} ölçümüne`;
+  $("#dam-headline").textContent = `İzmir'in barajlarında ${million(total.water_m3)} su var`;
   const ago = total.year_ago;
-  let sub = `Barajların toplam doluluğu ${pct(total.rate)}.`;
+  let sub = `${when} göre barajlar ${pct(total.rate)} dolu.`;
   if (ago) {
-    sub += ` Bir yıl önce aynı gün ${million(ago.water_m3)} su vardı, doluluk ${pct(ago.rate)} idi`;
     const ratio = ago.water_m3 > 0 ? total.water_m3 / ago.water_m3 : 0;
-    sub += ratio >= 2 ? `; şimdi bunun yaklaşık ${fmtNum.format(Math.round(ratio))} katı var.` : ".";
+    if (ratio >= 2) sub += ` Geçen yıl aynı gün yalnızca ${million(ago.water_m3)} su vardı; bugünkü su bunun ${fmtNum.format(Math.round(ratio))} katı.`;
+    else if (ratio >= 1) sub += ` Geçen yıl aynı gün ${million(ago.water_m3)} vardı, yani durum biraz daha iyi.`;
+    else sub += ` Geçen yıl aynı gün ${million(ago.water_m3)} vardı; bu yıl daha az su var.`;
   }
+  sub += " Sayılar, barajlardan gerçekten kullanılabilen suyu gösteriyor.";
   $("#dam-sub").textContent = sub;
 
   const host = $("#year-chart");
@@ -362,7 +382,7 @@ async function loadTotal() {
   try {
     rows = await getJSON("/api/dams/total/history", { start: "2010-01-01", end: total.date });
   } catch {
-    showError(host, "Yıllara göre toplam su yüklenemedi. Sayfayı yenileyin.");
+    showError(host, "Geçmiş yılların verisi gelmedi. Sayfayı yenileyip tekrar deneyin.");
     return;
   }
   const thisYear = Number(total.date.slice(0, 4));
@@ -393,8 +413,12 @@ async function loadTotal() {
   };
   $("#key-this").textContent = String(thisYear);
   $("#key-last").textContent = String(thisYear - 1);
-  if (data.bandName) $("#key-band").textContent = `${data.bandName} arası en düşük ve en yüksek`;
-  else $("#key-band").parentElement.hidden = true;
+  if (data.bandName) {
+    $("#key-band").textContent = `${data.bandName} arasında görülen en düşük ve en yüksek seviye`;
+    $("#year-note").textContent = `Her çizgi bir yılı ocaktan aralığa gösteriyor. Açık renkli alan, ${data.bandName} yıllarının o gün nerede olduğunu gösterir.`;
+  } else {
+    $("#key-band").parentElement.hidden = true;
+  }
   drawLater(host, () => yearChart(host, data));
 
   // Table: every year on the same day as the latest measurement (or up to 3 days before it).
@@ -503,7 +527,7 @@ async function loadDams() {
   try {
     dams.list = await cached("/api/dams");
   } catch {
-    showError($("#gauges"), "Barajlar yüklenemedi. Birkaç dakika sonra sayfayı yenileyin.");
+    showError($("#gauges"), "Baraj verilerine şu an ulaşamadık. Birkaç dakika sonra sayfayı yenileyin.");
     return;
   }
   const { active, stale } = splitStaleDams(dams.list);
@@ -519,7 +543,7 @@ async function loadDams() {
       mark.style.setProperty("--mark", d.year_ago_rate / 100);
       tank.append(mark);
     }
-    const label = `${d.name}, ${pct(d.occupancy_rate)} dolu` + (d.year_ago_rate !== null ? `, bir yıl önce ${pct(d.year_ago_rate)}` : "");
+    const label = `${d.name}, ${pct(d.occupancy_rate)} dolu` + (d.year_ago_rate !== null ? `, geçen yıl bu zaman ${pct(d.year_ago_rate)}` : "");
     const button = el("button", { type: "button", class: "gauge", "aria-pressed": "false", "aria-label": label, title: label },
       el("span", { class: "g-value", text: pct(d.occupancy_rate) }),
       tank,
@@ -531,7 +555,7 @@ async function loadDams() {
   }));
 
   $("#dam-note").textContent = stale.length
-    ? `Son 30 günde ölçümü yayımlanmayan: ${stale.map((d) => `${d.name} (son ölçüm ${dayLabel(d.latest_date)})`).join(", ")}.`
+    ? `Bir aydır ölçümü gelmeyenler burada yok: ${stale.map((d) => `${d.name} (son ölçüm ${dayLabel(d.latest_date)})`).join(", ")}.`
     : "";
 
   selectDam(lead);
@@ -549,13 +573,13 @@ async function drawDamChart() {
   const end = parseDate(dam.latest_date);
   const start = dams.range === "all" ? "2010-01-01"
     : isoDate(addDays(end, dams.range === "5y" ? -5 * 365 : -365));
-  $("#dam-chart-title").textContent = `${dam.name} doluluk oranı`;
+  $("#dam-chart-title").textContent = `${dam.name} ne kadar dolu`;
   host.classList.add("loading");
   let rows;
   try {
     rows = await getJSON(`/api/dams/${dam.id}/readings`, { start, end: dam.latest_date });
   } catch {
-    showError(host, "Bu barajın geçmişi yüklenemedi. Başka bir aralık seçin ya da sayfayı yenileyin.");
+    showError(host, "Bu barajın geçmişi gelmedi. Başka bir aralık seçin ya da sayfayı yenileyin.");
     host.classList.remove("loading");
     return;
   }
@@ -564,7 +588,7 @@ async function drawDamChart() {
   drawLater(host, () => lineChart(host, rows, {
     value: "occupancy_rate", fmt: pct, tick: (v) => `%${fmtNum.format(v)}`, yMin: 0, yMax: 100, maxGapDays: 7,
     label: `${dam.name} doluluk oranı, ${dayLabel(rows[0]?.date ?? dam.latest_date)} ile ${dayLabel(dam.latest_date)} arası`,
-    empty: "Bu aralıkta ölçüm yok.",
+    empty: "Bu aralıkta hiç ölçüm yok.",
   }));
   renderTable($("#dam-table"), rows, [
     { title: "Tarih", format: (r) => dayLabel(r.date) },
@@ -600,7 +624,7 @@ async function loadMap() {
         .sort((a, b) => stationName(a.station).localeCompare(stationName(b.station), "tr")),
     };
   } catch {
-    showError(host, "Harita yüklenemedi. Birkaç dakika sonra sayfayı yenileyin.");
+    showError(host, "Harita şu an açılmadı. Birkaç dakika sonra sayfayı yenileyin.");
     return;
   }
   const { dams: ds, stations } = map.data;
@@ -709,31 +733,33 @@ async function loadMovers() {
   try {
     data = await getJSON("/api/market/movers", { market: wanted, days: 7, limit: 5 });
   } catch {
-    $("#movers-sub").textContent = "Fiyat değişimleri şu an yüklenemedi.";
+    $("#movers-sub").textContent = "Fiyat değişimleri şu an gelmedi. Biraz sonra sayfayı yenileyin.";
     return;
   }
   if (movers.market !== wanted) return;
   if (!data.date || !data.compared_with) {
-    $("#movers-sub").textContent = "Karşılaştırılacak iki bülten henüz yok.";
+    $("#movers-sub").textContent = "Karşılaştıracak iki gün henüz yok.";
     $("#risers").replaceChildren();
     $("#fallers").replaceChildren();
     return;
   }
   const gap = (parseDate(data.date) - parseDate(data.compared_with)) / DAY_MS;
-  $("#movers-sub").textContent = `${dayLabel(data.date)} bültenindeki ortalama fiyatlar, ${dayLabel(data.compared_with)} bülteniyle karşılaştırıldı`
-    + (gap > 10 ? "; aradaki günlerde bülten yayımlanmadı." : ".") + " Bir ürüne basınca fiyat geçmişi aşağıda açılır.";
+  const now = fmtDayMonth.format(parseDate(data.date)), then = fmtDayMonth.format(parseDate(data.compared_with));
+  $("#movers-sub").textContent = gap > 10
+    ? `${now} fiyatlarını, ondan önceki son bülten olan ${then} ile karşılaştırdık. Bir ürüne basın, fiyat geçmişi aşağıda açılsın.`
+    : `${now} fiyatlarını bir hafta öncesiyle (${then}) karşılaştırdık. Bir ürüne basın, fiyat geçmişi aşağıda açılsın.`;
   const fill = (host, items, none) => host.replaceChildren(...(items.length
     ? items.map((p) => moverItem(p, wanted))
     : [el("li", { class: "note", text: none })]));
-  fill($("#risers"), data.risers, "Bu dönemde fiyatı artan ürün yok.");
-  fill($("#fallers"), data.fallers, "Bu dönemde fiyatı düşen ürün yok.");
+  fill($("#risers"), data.risers, "Bu hafta zamlanan ürün yok.");
+  fill($("#fallers"), data.fallers, "Bu hafta ucuzlayan ürün yok.");
 }
 
 function moverItem(p, marketName) {
   const name = titleCase(p.name);
   const button = el("button", {
     type: "button",
-    "aria-label": `${name}: ${tl(p.price_before)} iken ${tl(p.price)} oldu, ${signedPct(p.change_pct)}. Fiyat geçmişini göster.`,
+    "aria-label": `${name}: ${tl(p.price_before)} iken ${tl(p.price)} oldu, ${signedPct(p.change_pct)}. Fiyat geçmişini aç.`,
   },
     el("span", { class: "m-name", text: name }),
     el("span", { class: "m-price", text: `${fmtMoney.format(p.price_before)} → ${tl(p.price)}` }),
@@ -783,7 +809,7 @@ function optionMeta(p) {
 
 function renderOptions(query) {
   if (!market.options.length) {
-    list.replaceChildren(el("li", { class: "message", role: "option", "aria-disabled": "true", text: `"${query}" adında bir ürün bulunamadı.` }));
+    list.replaceChildren(el("li", { class: "message", role: "option", "aria-disabled": "true", text: `"${query}" diye bir ürün yok. Başka bir adla deneyin.` }));
   } else {
     list.replaceChildren(...market.options.map((p, i) => {
       const li = el("li", { id: `opt-${i}`, role: "option", "aria-selected": "false" },
@@ -816,7 +842,7 @@ async function suggest() {
     if (input.value.trim() === query) renderOptions(query);
   } catch (e) {
     if (e.name !== "AbortError") {
-      list.replaceChildren(el("li", { class: "message", text: "Öneriler yüklenemedi. Biraz sonra tekrar deneyin." }));
+      list.replaceChildren(el("li", { class: "message", text: "Öneriler gelmedi. Biraz sonra yeniden deneyin." }));
       openList();
     }
   }
@@ -857,7 +883,7 @@ async function selectProduct(p) {
   try {
     market.rows = await getJSON(`/api/market/products/${p.id}/prices`, { start: "2010-01-01", end: isoDate(new Date()) });
   } catch {
-    showError(host, "Bu ürünün fiyatları yüklenemedi. Başka bir ürün seçin ya da sayfayı yenileyin.");
+    showError(host, "Bu ürünün fiyatları gelmedi. Başka bir ürün seçin ya da sayfayı yenileyin.");
     host.classList.remove("loading");
     return;
   }
@@ -867,15 +893,20 @@ async function selectProduct(p) {
   const rows = market.rows;
   const last = rows.at(-1);
   if (last) {
-    $("#product-price").append(tl(last.avg_price), " ", el("small", { text: `/ ${unitLabel(p.unit)}, ortalama` }));
+    $("#product-price").append(tl(last.avg_price), " ", el("small", { text: `${unitPhrase(p.unit)}, ortalama` }));
     const lastDay = parseDate(last.date);
     const before = (from, to) => rows.filter((r) => r.date >= isoDate(addDays(lastDay, from)) && r.date <= isoDate(addDays(lastDay, to))).at(-1);
     const week = before(-14, -7);
     const year = before(-372, -358);
-    const parts = [`${dayLabel(last.date)} bülteni.`];
-    if (week) parts.push(`Bir hafta önce ${tl(week.avg_price)}`);
-    if (year) parts.push(`${week ? "bir" : "Bir"} yıl önce ${tl(year.avg_price)}`);
-    $("#product-compare").textContent = parts.length > 1 ? `${parts[0]} ${parts.slice(1).join(", ")} idi.` : parts[0];
+    const parts = [];
+    if (week) parts.push(`bir hafta önce ${tl(week.avg_price)}`);
+    if (year) parts.push(`geçen yıl bu zamanlar ${tl(year.avg_price)}`);
+    let text = `${dayLabel(last.date)} fiyatı.`;
+    if (parts.length) {
+      const said = `${parts.join(", ")}'ydi.`;
+      text += ` ${said[0].toLocaleUpperCase("tr")}${said.slice(1)}`;
+    }
+    $("#product-compare").textContent = text;
   }
   drawPriceChart();
   drawSeason();
@@ -915,7 +946,7 @@ async function loadDefaultProduct() {
     const [first] = await getJSON("/api/market/products", { search: "domates sera", market: "produce", limit: 1 });
     if (first && !market.product) selectProduct(first);
   } catch {
-    showError($("#price-chart"), "Hal fiyatları şu an yüklenemedi. Birkaç dakika sonra sayfayı yenileyin.");
+    showError($("#price-chart"), "Hal fiyatlarına şu an ulaşamadık. Birkaç dakika sonra sayfayı yenileyin.");
   }
 }
 
@@ -972,8 +1003,8 @@ function drawSeason() {
   if (!s.index) {
     host.replaceChildren();
     sub.textContent = s.traded.length && s.traded.length < 12
-      ? `Mevsimlik bir ürün: halde yalnızca şu aylarda satıldı: ${s.traded.map((m) => MONTHS[m - 1]).join(", ")}.`
-      : "Bunu hesaplamak için en az iki yıllık ve yılın çoğu ayında fiyat gerekiyor.";
+      ? `Bu ürün halde her ay satılmıyor (satıldığı aylar: ${s.traded.map((m) => monthName(m - 1)).join(", ")}), o yüzden ucuz ayı hesaplayamadık.`
+      : "Ucuz ayı bulmak için en az iki yıllık fiyat lazım; bu ürünün kaydı daha yeni.";
     return;
   }
   const devs = s.index.map((v) => (v === null ? null : v - 100));
@@ -982,10 +1013,10 @@ function drawSeason() {
   const [worstDev, worst] = valid.reduce((a, b) => (b[0] > a[0] ? b : a));
   const maxDev = Math.max(10, ...valid.map(([d]) => Math.abs(d)));
 
-  sub.textContent = `${MONTHS[best]} ayında fiyat, çevresindeki 12 ayın ortalamasından genelde %${fmtNum.format(Math.round(-bestDev))} düşük; `
-    + `en pahalı ay ${MONTHS[worst]} (%${fmtNum.format(Math.round(worstDev))} yüksek). `
-    + `${s.from}–${s.to} bültenlerinden hesaplandı; yıllık fiyat artışının etkisi çıkarıldı. `
-    + "Çubuklar her ayın olağan fiyattan yüzde farkını gösterir.";
+  sub.textContent = `Bu ürün en ucuz ${MONTHS_IN[best]}: fiyatı o ay genelde %${fmtNum.format(Math.round(-bestDev))} aşağı iniyor. `
+    + `En pahalı ayı ise ${monthName(worst)} (%${fmtNum.format(Math.round(worstDev))} yukarıda). `
+    + `${s.from}–${s.to} fiyatlarına bakarak hesapladık ve enflasyonun etkisini çıkardık. `
+    + "Çubuklar, her ayın normal fiyattan yüzde kaç saptığını gösteriyor.";
 
   host.replaceChildren(...devs.map((d, i) => {
     const cell = el("div", { class: `s-month${d === null ? " none" : ""}${i === best ? " best" : ""}` });
@@ -996,7 +1027,7 @@ function drawSeason() {
       bar.style.height = `${(Math.abs(d) / maxDev) * 100}%`;
       (d >= 0 ? up : down).append(bar);
     }
-    const label = d === null ? `${MONTHS[i]}: hesaplanamadı` : `${MONTHS[i]}: ${round > 0 ? "+" : ""}${round}`;
+    const label = d === null ? `${MONTHS[i]}: veri yetmedi` : `${MONTHS[i]}: normalden %${Math.abs(round)} ${round > 0 ? "pahalı" : round < 0 ? "ucuz" : "farksız"}`;
     cell.title = label;
     cell.setAttribute("aria-label", label);
     cell.setAttribute("role", "img");
@@ -1019,10 +1050,10 @@ async function loadAir() {
   try {
     rows = await cached("/api/air/latest", { pollutant });
   } catch {
-    showError(host, "Hava kalitesi verileri şu an yüklenemedi.");
+    showError(host, "Hava ölçümlerine şu an ulaşamadık. Birkaç dakika sonra sayfayı yenileyin.");
     return;
   }
-  if (!rows.length) { host.replaceChildren(el("p", { class: "empty", text: "Bu kirletici için ölçüm yok." })); return; }
+  if (!rows.length) { host.replaceChildren(el("p", { class: "empty", text: `Henüz ${POLLUTANTS[pollutant]} ölçümü yok.` })); return; }
 
   const guide = WHO_DAILY[pollutant];
   const newest = rows.reduce((a, r) => (r.date > a ? r.date : a), "");
@@ -1033,7 +1064,8 @@ async function loadAir() {
   const scaleMax = Math.max(guide, ...fresh.map((r) => r.value)) * 1.08;
   const share = (v) => `${(v / scaleMax) * 78}%`;     // leaves room for the value after the bar
 
-  $("#air-sub").textContent = `${dayLabel(newest)} günü istasyonlarda ölçülen ortalama değerler (µg/m³).`;
+  $("#air-sub").textContent = `${fmtDayMonth.format(parseDate(newest))} günü havada ne kadar ${POLLUTANTS[pollutant]} vardı, istasyon istasyon. `
+    + "Sayılar bir metreküp havadaki mikrogram miktarı (µg/m³); küçük olan daha iyi.";
   const frame = el("div", { class: "bars-frame" });
   fresh.forEach((r, i) => {
     const over = r.value > guide;
@@ -1041,16 +1073,16 @@ async function loadAir() {
     bar.style.width = share(r.value);
     const line = el("span", { class: "guide", "aria-hidden": "true" });
     line.style.left = share(guide);
-    if (i === 0) line.append(el("span", { class: "guide-label", text: `DSÖ önerisi ${guide}` }));
+    if (i === 0) line.append(el("span", { class: "guide-label", text: `DSÖ sınırı ${guide}` }));
     frame.append(el("div", { class: "bar-row" },
       el("span", { class: "bar-name" }, stationName(r.station), r.date !== newest ? el("small", { text: dayLabel(r.date) }) : null),
       el("span", { class: "bar-track" }, line, bar,
-        el("span", { class: "bar-value" }, fmtNum.format(r.value), over ? el("small", { text: "öneri değerinin üstünde" }) : null)),
+        el("span", { class: "bar-value" }, fmtNum.format(r.value), over ? el("small", { text: "sınırın üstünde" }) : null)),
     ));
   });
   host.replaceChildren(frame);
-  $("#air-note").textContent = `Dikey çizgi, Dünya Sağlık Örgütü'nün 24 saatlik ortalama için önerdiği üst değer: ${guide} µg/m³.`
-    + (stale.length ? ` Son günlerde ölçüm göndermeyen istasyonlar: ${stale.map((r) => `${stationName(r.station)} (son ölçüm ${dayLabel(r.date)})`).join(", ")}.` : "");
+  $("#air-note").textContent = `Dikey çizgi, Dünya Sağlık Örgütü'nün (DSÖ) bir günlük ortalama için önerdiği üst sınır: ${guide} µg/m³.`
+    + (stale.length ? ` Birkaç gündür veri göndermeyen istasyonlar listede yok: ${stale.map((r) => `${stationName(r.station)} (son ölçüm ${dayLabel(r.date)})`).join(", ")}.` : "");
 }
 
 onSeg("#pollutant", ({ pollutant: p }) => {
@@ -1067,7 +1099,7 @@ async function setupCalendar() {
   try {
     [stations, stats] = await Promise.all([cached("/api/air/latest", { pollutant: "PM10" }), cached("/api/stats")]);
   } catch {
-    showError($("#calendar"), "Takvim yüklenemedi. Birkaç dakika sonra sayfayı yenileyin.");
+    showError($("#calendar"), "Takvim şu an açılmadı. Birkaç dakika sonra sayfayı yenileyin.");
     return;
   }
   const air = stats.sources.find((s) => s.source === "air");
@@ -1103,7 +1135,7 @@ async function drawCalendar() {
     rows = await getJSON(`/api/air/stations/${station}/readings`, { pollutant: p, start: `${year}-01-01`, end: `${year}-12-31` });
   } catch {
     host.style.opacity = "";
-    showError(host, "Bu istasyonun ölçümleri yüklenemedi.");
+    showError(host, "Bu istasyonun ölçümleri gelmedi. Başka bir istasyon ya da yıl seçin.");
     return;
   }
   if (request !== calendar.request) return;           // a newer choice is already loading
@@ -1118,8 +1150,8 @@ async function drawCalendar() {
   const today = isoDate(new Date());
 
   $("#cal-sub").textContent = rows.length
-    ? `${name} istasyonunda ${year} yılında ${rows.length} gün ölçüm var; bunların ${over} gününde ${p} değeri DSÖ önerisinin (${guide} µg/m³) üstündeydi.`
-    : `${name} istasyonunda ${year} yılı için ${p} ölçümü yok.`;
+    ? `${year} yılında ${name} istasyonu ${rows.length} gün ölçüm yaptı. Bunların ${over} gününde ${POLLUTANTS[p]}, DSÖ sınırının (${guide} µg/m³) üstündeydi. Her kare bir gün; renk koyulaştıkça hava kirleniyor.`
+    : `${name} istasyonunda ${year} yılı için ${POLLUTANTS[p]} ölçümü yok.`;
 
   const grid = el("div", { class: "cal-grid", role: "img", "aria-label": $("#cal-sub").textContent });
   grid.append(el("span"));
@@ -1148,7 +1180,7 @@ async function drawCalendar() {
     tip.replaceChildren(
       el("strong", { text: v !== undefined ? `${fmtNum.format(Number(v))} µg/m³` : "Ölçüm yok" }),
       el("span", { text: dayLabel(cell.dataset.date) }),
-      v !== undefined ? el("span", { text: `DSÖ önerisinin ${fmtNum.format(Number(v) / guide)} katı` }) : null,
+      v !== undefined ? el("span", { text: Number(v) > guide ? `DSÖ sınırının ${fmtNum.format(Number(v) / guide)} katı` : "DSÖ sınırının altında" }) : null,
     );
     const rb = cell.getBoundingClientRect(), hb = host.getBoundingClientRect();
     placeTip(host, tip, rb.left - hb.left + rb.width / 2, rb.bottom - hb.top + 6);
@@ -1161,7 +1193,7 @@ async function drawCalendar() {
   $("#cal-legend").replaceChildren(
     ...steps.map((text, i) => el("li", {}, el("span", { class: `swatch cell c${i + 1}`, "aria-hidden": "true" }), text)),
     el("li", {}, el("span", { class: "swatch cell nodata", "aria-hidden": "true" }), "Ölçüm yok"),
-    el("li", { text: `µg/m³; DSÖ önerisi ${guide}` }),
+    el("li", { text: `Birim µg/m³, DSÖ sınırı ${guide}` }),
   );
 }
 
@@ -1170,7 +1202,7 @@ async function loadStats() {
   try {
     const s = await cached("/api/stats");
     const newest = s.sources.map((x) => x.last_date).filter(Boolean).sort().at(-1);
-    if (newest) $("#last-data").textContent = `En yeni veri: ${dayLabel(newest)}`;
+    if (newest) $("#last-data").textContent = `Son veri: ${dayLabel(newest)}`;
   } catch { /* the line is optional */ }
 }
 

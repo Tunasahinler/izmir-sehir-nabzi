@@ -4,16 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>İzmir Şehir Nabzı</title>
-  <meta name="description" content="İzmir'in baraj doluluk oranları, hal fiyatları ve hava kalitesi. Belediyenin açık verilerinden her gün güncellenir.">
+  <meta name="description" content="İzmir'in barajlarında ne kadar su var, halde ne zamlandı, hava ne kadar temiz. Belediyenin açık verilerinden her gün güncellenir.">
   <meta name="color-scheme" content="light dark">
   <meta property="og:title" content="İzmir Şehir Nabzı">
-  <meta property="og:description" content="İzmir'in barajları, hal fiyatları ve havası; her gün güncellenen açık veriyle.">
+  <meta property="og:description" content="İzmir'in barajları, hal fiyatları ve havası; her sabah güncellenen açık veriyle.">
   <meta property="og:type" content="website">
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Before the first paint, so a closed menu does not flash open on reload.
+    try { if (localStorage.getItem("menu") === "closed") document.documentElement.classList.add("menu-closed"); } catch {}
+  </script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -21,15 +25,24 @@
 
   <div class="layout">
     <aside class="side">
-      <a class="brand" href="#barajlar">
-        <img src="logo.svg" alt="" width="28" height="28">
-        <span>İzmir Şehir Nabzı</span>
-      </a>
-      <nav class="sections" aria-label="Bölümler">
-        <a href="#barajlar" data-panel="barajlar" style="--hue: var(--water)">Barajlar <small>Doluluk, yıl yıl</small></a>
-        <a href="#harita" data-panel="harita" style="--hue: var(--ink)">Harita <small>Barajlar ve istasyonlar</small></a>
-        <a href="#hal" data-panel="hal" style="--hue: var(--market)">Hal fiyatları <small>Haftanın enleri, mevsim</small></a>
-        <a href="#hava" data-panel="hava" style="--hue: var(--air)">Hava kalitesi <small>Bugün ve yıllık takvim</small></a>
+      <div class="side-top">
+        <a class="brand" href="#barajlar">
+          <img src="logo.svg" alt="" width="28" height="28">
+          <span>İzmir Şehir Nabzı</span>
+        </a>
+        <button type="button" class="side-toggle" id="side-toggle" aria-controls="side-nav" aria-expanded="true" aria-label="Menüyü kapat" title="Menüyü kapat">
+          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+            <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5" />
+            <path d="M7.75 3.75v12.5" />
+            <path class="chev" d="M13 8l-2 2 2 2" />
+          </svg>
+        </button>
+      </div>
+      <nav class="sections" id="side-nav" aria-label="Bölümler">
+        <a href="#barajlar" data-panel="barajlar" style="--hue: var(--water)">Barajlar <small>Ne kadar su var</small></a>
+        <a href="#harita" data-panel="harita" style="--hue: var(--ink)">Harita <small>Barajlar ve istasyonlar nerede</small></a>
+        <a href="#hal" data-panel="hal" style="--hue: var(--market)">Hal fiyatları <small>Ne zamlandı, ne ucuzladı</small></a>
+        <a href="#hava" data-panel="hava" style="--hue: var(--air)">Hava kalitesi <small>Bugün ve yıl boyunca</small></a>
       </nav>
       <p id="last-data" class="side-note"></p>
     </aside>
@@ -38,13 +51,13 @@
 
       <!-- ================= Barajlar ================= -->
       <section id="barajlar" class="panel" data-panel="barajlar" aria-labelledby="dam-headline">
-        <h1 id="dam-headline" tabindex="-1">Barajların son durumu yükleniyor</h1>
+        <h1 id="dam-headline" tabindex="-1">Barajlara bakıyoruz</h1>
         <p id="dam-sub" class="lede"></p>
 
         <div class="chart-head">
           <div>
-            <h2 class="h3">Şehrin toplam suyu, yıl yıl</h2>
-            <p class="note">Beş barajın kullanılabilir hacmine göre doluluk; her çizgi bir yıl, ocaktan aralığa.</p>
+            <h2 class="h3">Bu yıl, geçen yıl ve öncesi</h2>
+            <p class="note" id="year-note">Her çizgi bir yılı ocaktan aralığa gösteriyor.</p>
           </div>
           <ul class="legend" id="year-legend">
             <li><span class="key-line" style="--k: var(--water)" aria-hidden="true"></span><span id="key-this"></span></li>
@@ -54,13 +67,13 @@
         </div>
         <div id="year-chart" class="chart-host"></div>
         <details class="table-view">
-          <summary>Her yıl aynı gündeki değerleri tablo olarak göster</summary>
+          <summary>Her yılın aynı günü, tablo hâlinde</summary>
           <div id="year-table"></div>
         </details>
 
-        <h2 class="h3 sub-head">Baraj baraj</h2>
-        <div id="gauges" class="gauges" role="group" aria-label="Barajların doluluk oranları. Bir baraj seçince geçmişi aşağıda açılır."></div>
-        <p class="gauge-key"><span class="key-tick" aria-hidden="true"></span>Siyah çizgi, bir yıl önceki seviye</p>
+        <h2 class="h3 sub-head">Barajlar tek tek</h2>
+        <div id="gauges" class="gauges" role="group" aria-label="Barajların doluluğu. Birini seçince geçmişi aşağıda açılır."></div>
+        <p class="gauge-key"><span class="key-tick" aria-hidden="true"></span>Siyah çizgi: geçen yıl bu zamanki seviye</p>
         <p id="dam-note" class="note"></p>
 
         <div class="chart-head">
@@ -68,12 +81,12 @@
           <div class="seg" id="dam-range" role="group" aria-label="Zaman aralığı">
             <button type="button" data-range="1y" aria-pressed="true">1 yıl</button>
             <button type="button" data-range="5y" aria-pressed="false">5 yıl</button>
-            <button type="button" data-range="all" aria-pressed="false">2010'dan beri</button>
+            <button type="button" data-range="all" aria-pressed="false">2010'dan bu yana</button>
           </div>
         </div>
         <div id="dam-chart" class="chart-host" data-color="--water"></div>
         <details class="table-view">
-          <summary>Değerleri tablo olarak göster</summary>
+          <summary>Sayıları tablo hâlinde gör</summary>
           <div id="dam-table"></div>
         </details>
       </section>
@@ -81,7 +94,7 @@
       <!-- ================= Harita ================= -->
       <section id="harita" class="panel" data-panel="harita" aria-labelledby="map-title" hidden>
         <h2 id="map-title" tabindex="-1">İzmir haritası</h2>
-        <p class="lede">Barajların bugünkü doluluğu ve hava ölçüm istasyonlarının son PM10 değeri, ilçe sınırlarının üstünde.</p>
+        <p class="lede">Barajlar ne kadar dolu, hava istasyonları son ölçümde ne kadar toz buldu? Hepsi ilçe sınırlarının üstünde.</p>
 
         <div class="map-tools">
           <div class="seg" id="map-zoom" role="group" aria-label="Harita görünümü">
@@ -89,7 +102,7 @@
             <button type="button" data-zoom="korfez" aria-pressed="false">Körfez çevresi</button>
           </div>
           <ul class="legend">
-            <li><span class="key-dam" aria-hidden="true"></span>Baraj, içi doluluk kadar</li>
+            <li><span class="key-dam" aria-hidden="true"></span>Baraj, içi doluluğu kadar boyalı</li>
             <li><span class="key-station" aria-hidden="true"></span>Hava ölçüm istasyonu</li>
           </ul>
         </div>
@@ -101,18 +114,18 @@
               <ul id="map-dams" class="plain"></ul>
             </div>
             <div>
-              <h3 class="h4">İstasyonlar, PM10 (µg/m³)</h3>
+              <h3 class="h4">İnce toz (PM10), µg/m³</h3>
               <ul id="map-stations" class="plain"></ul>
             </div>
           </div>
         </div>
-        <p class="note">İlçe sınırları sadeleştirilmiştir; ayrıntılı harita için belediyenin açık veri portalına bakın. Gördes Barajı Manisa sınırları içindedir ama İzmir'e su verir.</p>
+        <p class="note">İlçe sınırları sadeleştirilerek çizildi, birebir değil. Gördes Barajı aslında Manisa'da ama İzmir'e su veriyor.</p>
       </section>
 
       <!-- ================= Hal ================= -->
       <section id="hal" class="panel" data-panel="hal" aria-labelledby="hal-title" hidden>
         <h2 id="hal-title" tabindex="-1">Hal fiyatları</h2>
-        <p class="lede">İzmir Hali'nin günlük toptan satış fiyatları.</p>
+        <p class="lede">İzmir Hali'nde her gün açıklanan toptan fiyatlar, yani ürünler markete gelmeden önceki fiyatlar.</p>
 
         <div class="chart-head movers-head">
           <div>
@@ -126,19 +139,19 @@
         </div>
         <div class="movers">
           <div>
-            <h4>En çok artanlar</h4>
+            <h4>En çok zamlananlar</h4>
             <ol id="risers" class="mover-list"></ol>
           </div>
           <div>
-            <h4>En çok düşenler</h4>
+            <h4>En çok ucuzlayanlar</h4>
             <ol id="fallers" class="mover-list"></ol>
           </div>
         </div>
 
-        <h3 class="h3 sub-head">Bir ürünün fiyat geçmişi</h3>
+        <h3 class="h3 sub-head">Bir ürünün fiyatı nasıl değişti</h3>
         <div class="search-row">
           <div class="combo">
-            <label for="product-search">Ürün adını yazmaya başlayın, öneriler altta çıkar</label>
+            <label for="product-search">Ürün ara</label>
             <input id="product-search" type="text" role="combobox" aria-autocomplete="list"
                    aria-expanded="false" aria-controls="product-options" autocomplete="off"
                    spellcheck="false" placeholder="Örneğin domates, hamsi, limon">
@@ -160,7 +173,7 @@
         <div class="chart-head">
           <ul class="legend">
             <li><span class="key-line" style="--k: var(--market)" aria-hidden="true"></span>Ortalama fiyat</li>
-            <li><span class="key-band" style="--k: var(--market)" aria-hidden="true"></span>En düşük ve en yüksek fiyat arası</li>
+            <li><span class="key-band" style="--k: var(--market)" aria-hidden="true"></span>O günün en düşük ve en yüksek fiyatı</li>
           </ul>
           <div class="seg" id="price-range" role="group" aria-label="Zaman aralığı">
             <button type="button" data-range="3m" aria-pressed="false">3 ay</button>
@@ -170,7 +183,7 @@
         </div>
         <div id="price-chart" class="chart-host" data-color="--market"></div>
         <details class="table-view">
-          <summary>Değerleri tablo olarak göster</summary>
+          <summary>Sayıları tablo hâlinde gör</summary>
           <div id="price-table"></div>
         </details>
 
@@ -182,17 +195,17 @@
       <!-- ================= Hava ================= -->
       <section id="hava" class="panel" data-panel="hava" aria-labelledby="hava-title" hidden>
         <h2 id="hava-title" tabindex="-1">Hava kalitesi</h2>
-        <p id="air-sub" class="lede">İstasyonlarda ölçülen günlük ortalama değerler (µg/m³).</p>
-        <div class="seg" id="pollutant" role="group" aria-label="Kirletici">
-          <button type="button" data-pollutant="PM10" aria-pressed="true">PM10 (ince toz)</button>
-          <button type="button" data-pollutant="SO2" aria-pressed="false">SO2 (kükürt dioksit)</button>
+        <p id="air-sub" class="lede">Havadaki ince toz ve kükürt dioksit, istasyon istasyon.</p>
+        <div class="seg" id="pollutant" role="group" aria-label="Neye bakılsın">
+          <button type="button" data-pollutant="PM10" aria-pressed="true">İnce toz (PM10)</button>
+          <button type="button" data-pollutant="SO2" aria-pressed="false">Kükürt dioksit (SO2)</button>
         </div>
         <div id="air-bars" class="bars"></div>
         <p id="air-note" class="note"></p>
 
         <div class="chart-head">
           <div>
-            <h3 class="h3">Yıllık takvim</h3>
+            <h3 class="h3">Bir yıl, gün gün</h3>
             <p id="cal-sub" class="note"></p>
           </div>
           <div class="pickers">
@@ -205,8 +218,8 @@
       </section>
 
       <footer class="foot">
-        <p>Veriler <a href="https://acikveri.bizizmir.com/" target="_blank" rel="noopener">İzmir Büyükşehir Belediyesi Açık Veri Portalı</a>'ndan alınır ve her sabah otomatik olarak toplanır.</p>
-        <p>Hasan Tuna Şahinler'in açık kaynak projesi. <a href="https://github.com/Tunasahinler/izmir-sehir-nabzi" target="_blank" rel="noopener">Kaynak kod</a>, <a href="/docs" target="_blank" rel="noopener">geliştiriciler için API</a>.</p>
+        <p>Veriler İzmir Büyükşehir Belediyesi'nin <a href="https://acikveri.bizizmir.com/" target="_blank" rel="noopener">açık veri portalından</a> geliyor ve her sabah kendiliğinden güncelleniyor.</p>
+        <p>Bu siteyi Hasan Tuna Şahinler yaptı; kodu herkese açık. <a href="https://github.com/Tunasahinler/izmir-sehir-nabzi" target="_blank" rel="noopener">Kaynak kod</a>, <a href="/docs" target="_blank" rel="noopener">geliştiriciler için API</a></p>
       </footer>
     </main>
   </div>
