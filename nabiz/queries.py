@@ -78,19 +78,25 @@ def turkish_upper(text: str) -> str:
     return text.replace("i", "İ").replace("ı", "I").upper()
 
 
-def like_pattern(text: str) -> str:
-    """Turns user input into a LIKE pattern that matches it literally anywhere in the name.
+def escape_like(text: str) -> str:
+    """% and _ are wildcards in LIKE, so they are escaped: searching for "%" finds only names
+    that really contain "%"."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-    % and _ are wildcards in LIKE, so they are escaped: searching for "%" finds only names
-    that really contain "%".
-    """
-    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
+
+def like_pattern(text: str) -> str:
+    """A LIKE pattern that matches the text literally anywhere in the name."""
+    return f"%{escape_like(text)}%"
 
 
 def search_products(conn: psycopg.Connection, search: str | None, market: str | None,
                     limit: int) -> list[dict]:
-    pattern = like_pattern(turkish_upper(search.strip())) if search else "%"
+    """Products whose name contains the search text.
+
+    Ordered for suggestions while typing: names that start with the text come first, then
+    products that were traded in the last 30 days, then the rest alphabetically.
+    """
+    term = escape_like(turkish_upper(search.strip())) if search else ""
     return conn.execute(
         """SELECT p.id, p.market, p.name, p.unit, p.category,
                   lp.price_date AS latest_date, lp.avg_price AS latest_avg_price
@@ -99,11 +105,13 @@ def search_products(conn: psycopg.Connection, search: str | None, market: str | 
                SELECT price_date, avg_price FROM market_prices m
                WHERE m.product_id = p.id ORDER BY price_date DESC LIMIT 1
            ) lp ON true
-           WHERE p.name LIKE %(pattern)s ESCAPE '\\'
+           WHERE p.name LIKE %(contains)s ESCAPE '\\'
              AND (%(market)s::text IS NULL OR p.market = %(market)s)
-           ORDER BY p.name, p.market
+           ORDER BY p.name LIKE %(starts)s ESCAPE '\\' DESC,
+                    lp.price_date >= CURRENT_DATE - 30 DESC NULLS LAST,
+                    p.name, p.market
            LIMIT %(limit)s""",
-        {"pattern": pattern, "market": market, "limit": limit},
+        {"contains": f"%{term}%", "starts": f"{term}%", "market": market, "limit": limit},
     ).fetchall()
 
 

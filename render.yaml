@@ -1,0 +1,13 @@
+# Render "Blueprint": the website + API as one free web service.
+# The database connection string is entered in Render's dashboard (sync: false), never stored here.
+services:
+  - type: web
+    name: izmir-sehir-nabzi
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn nabiz.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false

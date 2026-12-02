@@ -15,7 +15,7 @@ Data source: [İzmir Büyükşehir Belediyesi Açık Veri Portalı](https://acik
 - [x] **Phase 1 – Collector:** fetch, clean and store the data; backfill history; tests
 - [x] **Phase 2 – Automation:** runs every day on GitHub Actions and saves to a cloud PostgreSQL (Neon)
 - [x] **Phase 3 – REST API (FastAPI):** dams, air quality and prices as JSON, with interactive docs
-- [ ] Phase 4 – Web dashboard with charts, deployed online
+- [x] **Phase 4 – Website:** dams, market prices with search suggestions, air quality (deploy: in progress)
 - [ ] Phase 5 – Trend analysis and simple forecasts
 
 ## Data collected
@@ -79,22 +79,39 @@ GitHub Actions (every day 07:00 UTC)  ──collect last 3 days──▶  Neon (
 Note: GitHub pauses scheduled workflows in repositories with no activity for 60 days; a push or a manual
 run turns it back on.
 
-## REST API
+## Website
 
 ```powershell
-.venv\Scripts\python.exe -m uvicorn nabiz.api:app --reload     # then open http://127.0.0.1:8000/docs
+.venv\Scripts\python.exe -m uvicorn nabiz.api:app --reload     # website: http://127.0.0.1:8000/
 ```
+
+One page in Turkish, served by the same FastAPI app (`web/`), plain HTML, CSS and JavaScript:
+
+- **Dams:** each dam drawn as a water tank filled to today's level, with a mark at last year's level;
+  the headline sentence is written from the data. Selecting a dam opens its history (1 year, 5 years, since 2010).
+- **Market prices:** search with suggestions while typing (debounced, keyboard accessible, older
+  requests cancelled), then the average price with its min–max band.
+- **Air quality:** latest PM10 / SO2 per station against the WHO 24-hour guideline.
+- **Charts are hand-drawn SVG** (no chart library): a crosshair tooltip that also works with the
+  arrow keys, a table view of every chart, and **no line across missing days**, so the chart never
+  shows values that were not measured. Stations and dams that stopped reporting are listed
+  separately instead of being compared with today's values.
+- Light and dark mode, works down to phone width.
+
+## REST API
+
+API documentation: http://127.0.0.1:8000/docs
 
 | Endpoint | Returns |
 |---|---|
-| `GET /dams` | every dam: latest occupancy and the value about a year earlier |
-| `GET /dams/{id}/readings?start=&end=` | daily occupancy, volume and water level |
-| `GET /air/latest?pollutant=PM10` | latest daily average at every station (`PM10` or `SO2`) |
-| `GET /air/stations/{id}/readings?pollutant=&start=&end=` | daily values of one station |
-| `GET /market/products?search=biber&market=produce` | products with their latest average price |
-| `GET /market/products/{id}/prices?start=&end=` | daily min / avg / max price |
-| `GET /stats` | rows and date range per source, time of the last collection |
-| `GET /health` | `{"status": "ok"}` when the database answers |
+| `GET /api/dams` | every dam: latest occupancy and the value about a year earlier |
+| `GET /api/dams/{id}/readings?start=&end=` | daily occupancy, volume and water level |
+| `GET /api/air/latest?pollutant=PM10` | latest daily average at every station (`PM10` or `SO2`) |
+| `GET /api/air/stations/{id}/readings?pollutant=&start=&end=` | daily values of one station |
+| `GET /api/market/products?search=biber&market=produce` | products with their latest price; names starting with the search come first |
+| `GET /api/market/products/{id}/prices?start=&end=` | daily min / avg / max price |
+| `GET /api/stats` | rows and date range per source, time of the last collection |
+| `GET /api/health` | `{"status": "ok"}` when the database answers |
 
 Date ranges default to the last 365 days; `start` after `end` returns `400`, an unknown id `404`,
 an unknown pollutant or market `422`.
@@ -153,6 +170,7 @@ nabiz/sync_cloud.py  copies the local data to the cloud database
 nabiz/api.py         REST API (FastAPI): endpoints, parameters, status codes
 nabiz/queries.py     SQL used by the API
 nabiz/schemas.py     JSON response models
+web/                 the website: index.html, styles.css, app.js (charts, search), logo.svg
 setup_db.py          creates the database and tables
 sql/schema.sql       table definitions
 tests/               pytest tests and JSON samples

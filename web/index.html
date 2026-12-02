@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>İzmir Şehir Nabzı</title>
+  <meta name="description" content="İzmir'in baraj doluluk oranları, hal fiyatları ve hava kalitesi. Belediyenin açık verilerinden her gün güncellenir.">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:title" content="İzmir Şehir Nabzı">
+  <meta property="og:description" content="İzmir'in barajları, hal fiyatları ve havası; her gün güncellenen açık veriyle.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#barajlar">İçeriğe geç</a>
+
+  <header class="site">
+    <div class="wrap head">
+      <a class="brand" href="/">
+        <img src="logo.svg" alt="" width="28" height="28">
+        <span>İzmir Şehir Nabzı</span>
+      </a>
+      <nav aria-label="Bölümler">
+        <a href="#barajlar">Barajlar</a>
+        <a href="#hal">Hal fiyatları</a>
+        <a href="#hava">Hava</a>
+        <a href="/docs">API</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="barajlar" class="wrap hero" aria-labelledby="dam-headline">
+      <h1 id="dam-headline">Barajların son durumu yükleniyor</h1>
+      <p id="dam-sub" class="lede"></p>
+
+      <div id="gauges" class="gauges" role="group" aria-label="Barajların doluluk oranları. Bir baraj seçince geçmişi aşağıda açılır."></div>
+      <p class="gauge-key"><span class="key-tick" aria-hidden="true"></span>Siyah çizgi, bir yıl önceki seviye</p>
+      <p id="dam-note" class="note"></p>
+
+      <div class="chart-head">
+        <h2 id="dam-chart-title" class="h3"></h2>
+        <div class="seg" id="dam-range" role="group" aria-label="Zaman aralığı">
+          <button type="button" data-range="1y" aria-pressed="true">1 yıl</button>
+          <button type="button" data-range="5y" aria-pressed="false">5 yıl</button>
+          <button type="button" data-range="all" aria-pressed="false">2010'dan beri</button>
+        </div>
+      </div>
+      <div id="dam-chart" class="chart-host" data-color="--water"></div>
+      <details class="table-view">
+        <summary>Değerleri tablo olarak göster</summary>
+        <div id="dam-table"></div>
+      </details>
+    </section>
+
+    <section id="hal" class="wrap block" aria-labelledby="hal-title">
+      <h2 id="hal-title">Hal fiyatları</h2>
+      <p class="lede">İzmir Hali'nin günlük toptan satış fiyatları. Bir ürünün adını yazmaya başlayın, öneriler altta çıkar.</p>
+
+      <div class="search-row">
+        <div class="combo">
+          <label for="product-search">Ürün</label>
+          <input id="product-search" type="text" role="combobox" aria-autocomplete="list"
+                 aria-expanded="false" aria-controls="product-options" autocomplete="off"
+                 spellcheck="false" placeholder="Örneğin domates, hamsi, limon">
+          <ul id="product-options" role="listbox" aria-label="Öneriler" hidden></ul>
+        </div>
+        <div class="seg" id="market-filter" role="group" aria-label="Hangi halde aransın">
+          <button type="button" data-market="" aria-pressed="true">Hepsi</button>
+          <button type="button" data-market="produce" aria-pressed="false">Sebze-meyve</button>
+          <button type="button" data-market="fish" aria-pressed="false">Balık</button>
+        </div>
+      </div>
+
+      <div class="product-head">
+        <h3 id="product-name"></h3>
+        <p id="product-price" class="price"></p>
+        <p id="product-compare" class="note"></p>
+      </div>
+
+      <div class="chart-head">
+        <ul class="legend">
+          <li><span class="key-line" aria-hidden="true"></span>Ortalama fiyat</li>
+          <li><span class="key-band" aria-hidden="true"></span>En düşük ve en yüksek fiyat arası</li>
+        </ul>
+        <div class="seg" id="price-range" role="group" aria-label="Zaman aralığı">
+          <button type="button" data-range="3m" aria-pressed="false">3 ay</button>
+          <button type="button" data-range="1y" aria-pressed="true">1 yıl</button>
+          <button type="button" data-range="all" aria-pressed="false">2024'ten beri</button>
+        </div>
+      </div>
+      <div id="price-chart" class="chart-host" data-color="--market"></div>
+      <details class="table-view">
+        <summary>Değerleri tablo olarak göster</summary>
+        <div id="price-table"></div>
+      </details>
+    </section>
+
+    <section id="hava" class="wrap block" aria-labelledby="hava-title">
+      <h2 id="hava-title">Hava kalitesi</h2>
+      <p id="air-sub" class="lede">İstasyonlarda ölçülen günlük ortalama değerler (µg/m³).</p>
+      <div class="seg" id="pollutant" role="group" aria-label="Kirletici">
+        <button type="button" data-pollutant="PM10" aria-pressed="true">PM10 (ince toz)</button>
+        <button type="button" data-pollutant="SO2" aria-pressed="false">SO2 (kükürt dioksit)</button>
+      </div>
+      <div id="air-bars" class="bars"></div>
+      <p id="air-note" class="note"></p>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Veriler <a href="https://acikveri.bizizmir.com/">İzmir Büyükşehir Belediyesi Açık Veri Portalı</a>'ndan alınır ve her sabah otomatik olarak toplanır.</p>
+    <p>Hasan Tuna Şahinler'in açık kaynak projesi. <a href="https://github.com/Tunasahinler/izmir-sehir-nabzi">Kaynak kod</a>, <a href="/docs">API belgeleri</a>.</p>
+    <p id="last-data" class="note"></p>
+  </footer>
+</body>
+</html>

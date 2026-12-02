@@ -1,16 +1,18 @@
-"""REST API for the collected data.
+"""REST API for the collected data, and the website that uses it.
 
-    uvicorn nabiz.api:app --reload        then open http://127.0.0.1:8000/docs
+    uvicorn nabiz.api:app --reload
+    website:  http://127.0.0.1:8000/        API docs:  http://127.0.0.1:8000/docs
 
 Uses the local database, or DATABASE_URL when it is set (same rule as the collector).
 """
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Annotated, Literal
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.staticfiles import StaticFiles
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -18,6 +20,8 @@ from psycopg_pool import ConnectionPool
 from nabiz import queries
 from nabiz.db import DB_NAME, database_url
 from nabiz.schemas import AirReading, Dam, DamReading, Price, Product, StationValue, Stats
+
+WEB_DIR = Path(__file__).parent.parent / "web"
 
 
 @asynccontextmanager
@@ -41,9 +45,10 @@ app = FastAPI(
     title="İzmir Şehir Nabzı API",
     description="Daily dam levels, air quality and wholesale market prices of İzmir, "
                 "collected from İzmir Metropolitan Municipality open data.",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
+api = APIRouter(prefix="/api")
 
 
 def get_db(request: Request):
@@ -71,43 +76,38 @@ Pollutant = Literal["PM10", "SO2"]
 Market = Literal["produce", "fish"]
 
 
-@app.get("/", include_in_schema=False)
-def root():
-    return RedirectResponse("/docs")
-
-
-@app.get("/health", tags=["info"])
+@api.get("/health", tags=["info"])
 def health(conn: DB) -> dict:
     conn.execute("SELECT 1")
     return {"status": "ok"}
 
 
-@app.get("/stats", tags=["info"])
+@api.get("/stats", tags=["info"])
 def stats(conn: DB) -> Stats:
     """How many rows each source has, their date range and when data was last collected."""
     return queries.stats(conn)
 
 
-@app.get("/dams", tags=["dams"])
+@api.get("/dams", tags=["dams"])
 def list_dams(conn: DB) -> list[Dam]:
     """Every dam with its latest occupancy and the value about one year earlier."""
     return queries.list_dams(conn)
 
 
-@app.get("/dams/{dam_id}/readings", tags=["dams"])
+@api.get("/dams/{dam_id}/readings", tags=["dams"])
 def dam_readings(dam_id: int, period: Range, conn: DB) -> list[DamReading]:
     if not queries.dam_exists(conn, dam_id):
         raise HTTPException(404, "dam not found")
     return queries.dam_readings(conn, dam_id, *period)
 
 
-@app.get("/air/latest", tags=["air"])
+@api.get("/air/latest", tags=["air"])
 def air_latest(conn: DB, pollutant: Pollutant = "PM10") -> list[StationValue]:
     """The latest daily average of a pollutant at every station (µg/m³)."""
     return queries.air_latest(conn, pollutant)
 
 
-@app.get("/air/stations/{station_id}/readings", tags=["air"])
+@api.get("/air/stations/{station_id}/readings", tags=["air"])
 def station_readings(station_id: int, period: Range, conn: DB,
                      pollutant: Pollutant = "PM10") -> list[AirReading]:
     if not queries.station_exists(conn, station_id):
@@ -115,19 +115,35 @@ def station_readings(station_id: int, period: Range, conn: DB,
     return queries.station_readings(conn, station_id, pollutant, *period)
 
 
-@app.get("/market/products", tags=["market"])
+@api.get("/market/products", tags=["market"])
 def search_products(
     conn: DB,
     search: Annotated[str | None, Query(max_length=50, description="Part of the name, e.g. biber")] = None,
     market: Market | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[Product]:
-    """Products with their latest average price. The search ignores case, Turkish letters included."""
+    """Products with their latest average price, ready for suggestions while typing:
+    names that start with the search text come first. Turkish letters are handled."""
     return queries.search_products(conn, search, market, limit)
 
 
-@app.get("/market/products/{product_id}/prices", tags=["market"])
+@api.get("/market/products/{product_id}/prices", tags=["market"])
 def product_prices(product_id: int, period: Range, conn: DB) -> list[Price]:
     if not queries.product_exists(conn, product_id):
         raise HTTPException(404, "product not found")
     return queries.product_prices(conn, product_id, *period)
+
+
+@app.middleware("http")
+async def revalidate_website(request: Request, call_next):
+    """Browsers must ask before reusing a cached page file, so a new version shows up at once.
+    The ETag makes that check cheap: an unchanged file is answered with 304 and no body."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
+app.include_router(api)
+# The website. Mounted last, so every /api and /docs route above wins over it.
+app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
