@@ -3,9 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from nabiz.db import get_connection
+from nabiz.db import database_url, get_connection
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+if database_url():
+    # Tests roll back their changes, but they should still never touch the real cloud data.
+    raise pytest.UsageError("DATABASE_URL is set: refusing to run tests against the cloud database.")
 
 
 def load_fixture(name: str):
