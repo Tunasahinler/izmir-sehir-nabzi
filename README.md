@@ -14,7 +14,7 @@ Data source: [İzmir Büyükşehir Belediyesi Açık Veri Portalı](https://acik
 
 - [x] **Phase 1 – Collector:** fetch, clean and store the data; backfill history; tests
 - [x] **Phase 2 – Automation:** runs every day on GitHub Actions and saves to a cloud PostgreSQL (Neon)
-- [ ] Phase 3 – REST API (FastAPI)
+- [x] **Phase 3 – REST API (FastAPI):** dams, air quality and prices as JSON, with interactive docs
 - [ ] Phase 4 – Web dashboard with charts, deployed online
 - [ ] Phase 5 – Trend analysis and simple forecasts
 
@@ -79,6 +79,36 @@ GitHub Actions (every day 07:00 UTC)  ──collect last 3 days──▶  Neon (
 Note: GitHub pauses scheduled workflows in repositories with no activity for 60 days; a push or a manual
 run turns it back on.
 
+## REST API
+
+```powershell
+.venv\Scripts\python.exe -m uvicorn nabiz.api:app --reload     # then open http://127.0.0.1:8000/docs
+```
+
+| Endpoint | Returns |
+|---|---|
+| `GET /dams` | every dam: latest occupancy and the value about a year earlier |
+| `GET /dams/{id}/readings?start=&end=` | daily occupancy, volume and water level |
+| `GET /air/latest?pollutant=PM10` | latest daily average at every station (`PM10` or `SO2`) |
+| `GET /air/stations/{id}/readings?pollutant=&start=&end=` | daily values of one station |
+| `GET /market/products?search=biber&market=produce` | products with their latest average price |
+| `GET /market/products/{id}/prices?start=&end=` | daily min / avg / max price |
+| `GET /stats` | rows and date range per source, time of the last collection |
+| `GET /health` | `{"status": "ok"}` when the database answers |
+
+Date ranges default to the last 365 days; `start` after `end` returns `400`, an unknown id `404`,
+an unknown pollutant or market `422`.
+
+- **Layers:** `api.py` handles HTTP (parameters, status codes), `queries.py` holds the SQL, `schemas.py`
+  describes the JSON. FastAPI checks every response against the schema and builds `/docs` from it.
+- **Connection pool** (`psycopg_pool`): a few connections are kept open and reused, so a request does
+  not open a new TLS connection to the cloud database. Dead connections (the cloud closes idle ones)
+  are checked and replaced.
+- **Turkish-aware search:** `"biber"` becomes `"BİBER"` before searching (Python's `upper()` would give
+  `"BIBER"`). `%` and `_` typed by the user are escaped, so they are not treated as LIKE wildcards.
+- **Tests** call the API with FastAPI's `TestClient`; the database dependency is replaced with the
+  test's connection, so the data a test adds is rolled back afterwards.
+
 ## Setup
 
 Requirements: Python 3.11+, PostgreSQL 17.
@@ -120,6 +150,9 @@ nabiz/store.py       save parsed rows (upserts) and log runs
 nabiz/collect.py     command line collector: one day or a date range
 nabiz/report.py      prints a short summary of the collected data
 nabiz/sync_cloud.py  copies the local data to the cloud database
+nabiz/api.py         REST API (FastAPI): endpoints, parameters, status codes
+nabiz/queries.py     SQL used by the API
+nabiz/schemas.py     JSON response models
 setup_db.py          creates the database and tables
 sql/schema.sql       table definitions
 tests/               pytest tests and JSON samples

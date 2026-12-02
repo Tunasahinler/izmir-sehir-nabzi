@@ -22,3 +22,17 @@ def conn():
     with get_connection() as connection:
         with connection.transaction(force_rollback=True):
             yield connection
+
+
+@pytest.fixture
+def client(conn):
+    """API client whose requests use the test's connection, so they see its (rolled back) data.
+
+    TestClient is not used as a context manager, so the app's startup (the connection pool) never runs.
+    """
+    from fastapi.testclient import TestClient
+    from nabiz.api import app, get_db
+
+    app.dependency_overrides[get_db] = lambda: conn
+    yield TestClient(app)
+    app.dependency_overrides.clear()
