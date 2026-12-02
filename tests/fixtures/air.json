@@ -1,0 +1,6 @@
+[
+ {"OlcumTarihi":"2026-12-01T00:00:00","BolgeId":6,"OlcumDegeri":"10","BolgeAdi":"CIGLI","GazId":1,"GazAdi":"PM10"},
+ {"OlcumTarihi":"2026-12-01T00:00:00","BolgeId":6,"OlcumDegeri":"","BolgeAdi":"CIGLI","GazId":2,"GazAdi":"SO2"},
+ {"OlcumTarihi":"2026-12-01T00:00:00","BolgeId":7,"OlcumDegeri":"12,5","BolgeAdi":"BAYRAKLI","GazId":1,"GazAdi":"PM10"},
+ {"OlcumTarihi":"2026-12-01T00:00:00","BolgeId":7,"OlcumDegeri":"-3","BolgeAdi":"BAYRAKLI","GazId":2,"GazAdi":"SO2"}
+]

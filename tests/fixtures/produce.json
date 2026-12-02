@@ -1,0 +1,5 @@
+{"BultenTarihi":"2026-12-02T00:00:00","HalFiyatListesi":[
+ {"OrtalamaUcret":42.5,"MalAdi":"ARMUT  DEVECI","Birim":"KG","AsgariUcret":35,"AzamiUcret":50,"MalId":199,"tarih":null,"HalTuru":1,"MalTipId":2,"MalTipAdi":"MEYVE","Gorsel":"c4a67fa1.jpg"},
+ {"OrtalamaUcret":125,"MalAdi":"ANANAS","Birim":"ADET","AsgariUcret":100,"AzamiUcret":150,"MalId":53,"tarih":null,"HalTuru":1,"MalTipId":3,"MalTipAdi":"İTHAL","Gorsel":"8d021386.jpg"},
+ {"OrtalamaUcret":10,"MalAdi":"BOZUK SATIR","Birim":"KG","AsgariUcret":20,"AzamiUcret":30,"MalId":7,"tarih":null,"HalTuru":1,"MalTipId":1,"MalTipAdi":"SEBZE","Gorsel":null}
+]}
