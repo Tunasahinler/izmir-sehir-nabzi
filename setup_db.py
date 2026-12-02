@@ -1,4 +1,4 @@
-"""Creates the izmir_nabiz database (if missing) and its tables. Safe to run more than once.
+"""Creates the izmir_nabiz database (if missing), its tables and reference data. Safe to run more than once.
 
 With DATABASE_URL set (cloud), the database already exists, so only the tables are created.
 """
@@ -9,7 +9,13 @@ from psycopg import sql
 
 from nabiz.db import DB_NAME, database_url, get_connection
 
-SCHEMA = Path(__file__).parent / "sql" / "schema.sql"
+SQL_DIR = Path(__file__).parent / "sql"
+SQL_FILES = ("schema.sql", "reference.sql")      # tables first, then locations and capacities
+
+
+def apply_schema(conn: psycopg.Connection) -> None:
+    for name in SQL_FILES:
+        conn.execute((SQL_DIR / name).read_text(encoding="utf-8"))
 
 
 def create_database(db_name: str) -> None:
@@ -26,7 +32,7 @@ def main() -> None:
     if not database_url():
         create_database(DB_NAME)
     with get_connection() as conn:
-        conn.execute(SCHEMA.read_text(encoding="utf-8"))
+        apply_schema(conn)
     print("Tablolar hazır.")
 
 

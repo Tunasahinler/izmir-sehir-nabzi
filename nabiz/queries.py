@@ -17,7 +17,8 @@ def list_dams(conn: psycopg.Connection) -> list[dict]:
                SELECT DISTINCT ON (dam_id) dam_id, reading_date, occupancy_rate
                FROM dam_readings ORDER BY dam_id, reading_date DESC
            )
-           SELECT d.id, d.name, l.reading_date AS latest_date, l.occupancy_rate,
+           SELECT d.id, d.name, d.latitude, d.longitude, d.usable_capacity_m3,
+                  l.reading_date AS latest_date, l.occupancy_rate,
                   -- a year earlier, allowing a week of missing days; NULL if there is no data then
                   (SELECT r.occupancy_rate FROM dam_readings r
                     WHERE r.dam_id = d.id
@@ -27,6 +28,45 @@ def list_dams(conn: psycopg.Connection) -> list[dict]:
            FROM dams d LEFT JOIN latest l ON l.dam_id = d.id
            ORDER BY d.name"""
     ).fetchall()
+
+
+# Water in all dams whose usable capacity is known, on days when every one of them reported.
+# Usable water = occupancy rate x usable capacity (the rate is measured on the usable volume).
+_TOTAL_DAILY = """
+    WITH known AS (SELECT id, usable_capacity_m3 FROM dams WHERE usable_capacity_m3 IS NOT NULL),
+    daily AS (
+        SELECT r.reading_date,
+               SUM(r.occupancy_rate / 100 * k.usable_capacity_m3) AS water_m3,
+               SUM(k.usable_capacity_m3) AS capacity_m3,
+               COUNT(*) AS dams
+        FROM dam_readings r JOIN known k ON k.id = r.dam_id
+        GROUP BY r.reading_date
+    )
+    SELECT reading_date AS date, ROUND(water_m3) AS water_m3, capacity_m3,
+           ROUND(water_m3 / capacity_m3 * 100, 2) AS rate
+    FROM daily
+    WHERE dams = (SELECT COUNT(*) FROM known)
+"""
+
+
+def dams_total_history(conn: psycopg.Connection, start: date, end: date) -> list[dict]:
+    return conn.execute(
+        f"SELECT * FROM ({_TOTAL_DAILY}) t WHERE date BETWEEN %s AND %s ORDER BY date", (start, end)
+    ).fetchall()
+
+
+def dams_total(conn: psycopg.Connection) -> dict | None:
+    """The latest city-wide total, and the total about one year before it."""
+    latest = conn.execute(f"SELECT * FROM ({_TOTAL_DAILY}) t ORDER BY date DESC LIMIT 1").fetchone()
+    if latest is None:
+        return None
+    year_ago = conn.execute(
+        f"""SELECT * FROM ({_TOTAL_DAILY}) t
+            WHERE date BETWEEN %(d)s - INTERVAL '1 year 7 days' AND %(d)s - INTERVAL '1 year'
+            ORDER BY date DESC LIMIT 1""",
+        {"d": latest["date"]},
+    ).fetchone()
+    return {**latest, "year_ago": year_ago}
 
 
 def dam_exists(conn: psycopg.Connection, dam_id: int) -> bool:
@@ -49,7 +89,7 @@ def air_latest(conn: psycopg.Connection, pollutant: str) -> list[dict]:
     """The latest value of one pollutant at every station."""
     return conn.execute(
         """SELECT DISTINCT ON (a.station_id)
-                  a.station_id, s.name AS station, a.measured_on AS date, a.value
+                  a.station_id, s.name AS station, s.latitude, s.longitude, a.measured_on AS date, a.value
            FROM air_readings a JOIN air_stations s ON s.id = a.station_id
            WHERE a.pollutant = %s
            ORDER BY a.station_id, a.measured_on DESC""",
@@ -128,16 +168,47 @@ def product_prices(conn: psycopg.Connection, product_id: int, start: date, end: 
     ).fetchall()
 
 
+def market_movers(conn: psycopg.Connection, market: str, days: int, limit: int) -> dict:
+    """Products whose average price changed most between the latest bulletin and the bulletin
+    `days` days earlier (or the closest one before it). Only products in both bulletins count."""
+    dates = conn.execute(
+        """WITH m AS (SELECT DISTINCT mp.price_date FROM market_prices mp
+                      JOIN products p ON p.id = mp.product_id WHERE p.market = %(market)s)
+           SELECT (SELECT MAX(price_date) FROM m) AS now,
+                  (SELECT MAX(price_date) FROM m
+                    WHERE price_date <= (SELECT MAX(price_date) FROM m) - %(days)s::int) AS before""",
+        {"market": market, "days": days},
+    ).fetchone()
+    if dates["now"] is None or dates["before"] is None:
+        return {"date": dates["now"], "compared_with": dates["before"], "risers": [], "fallers": []}
+    rows = conn.execute(
+        """SELECT p.id, p.name, p.unit, n.avg_price AS price, b.avg_price AS price_before,
+                  ROUND((n.avg_price - b.avg_price) / b.avg_price * 100, 1) AS change_pct
+           FROM products p
+           JOIN market_prices n ON n.product_id = p.id AND n.price_date = %(now)s
+           JOIN market_prices b ON b.product_id = p.id AND b.price_date = %(before)s
+           WHERE p.market = %(market)s AND b.avg_price > 0 AND n.avg_price <> b.avg_price""",
+        {"market": market, "now": dates["now"], "before": dates["before"]},
+    ).fetchall()
+    risers = sorted((r for r in rows if r["change_pct"] > 0), key=lambda r: r["change_pct"], reverse=True)
+    fallers = sorted((r for r in rows if r["change_pct"] < 0), key=lambda r: r["change_pct"])
+    return {"date": dates["now"], "compared_with": dates["before"],
+            "risers": risers[:limit], "fallers": fallers[:limit]}
+
+
 # ---------- Overview ----------
 
 def stats(conn: psycopg.Connection) -> dict:
     sources = conn.execute(
-        """SELECT 'dams' AS source, COUNT(*) AS rows, MIN(reading_date) AS first_date, MAX(reading_date) AS last_date
-             FROM dam_readings
-           UNION ALL
-           SELECT 'air', COUNT(*), MIN(measured_on), MAX(measured_on) FROM air_readings
-           UNION ALL
-           SELECT 'market', COUNT(*), MIN(price_date), MAX(price_date) FROM market_prices"""
+        """SELECT * FROM (
+               SELECT 'dams' AS source, COUNT(*) AS rows, MIN(reading_date) AS first_date, MAX(reading_date) AS last_date
+                 FROM dam_readings
+               UNION ALL
+               SELECT 'air', COUNT(*), MIN(measured_on), MAX(measured_on) FROM air_readings
+               UNION ALL
+               SELECT 'market', COUNT(*), MIN(price_date), MAX(price_date) FROM market_prices
+           ) s
+           ORDER BY array_position(ARRAY['dams', 'air', 'market'], source)"""   # UNION ALL alone keeps no order
     ).fetchall()
     last_run = conn.execute("SELECT MAX(ran_at) AS ran_at FROM collection_runs").fetchone()["ran_at"]
     return {"sources": sources, "last_collection": last_run}

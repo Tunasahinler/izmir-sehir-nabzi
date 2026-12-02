@@ -19,7 +19,8 @@ from psycopg_pool import ConnectionPool
 
 from nabiz import queries
 from nabiz.db import DB_NAME, database_url
-from nabiz.schemas import AirReading, Dam, DamReading, Price, Product, StationValue, Stats
+from nabiz.schemas import (AirReading, Dam, DamReading, Movers, Price, Product, StationValue, Stats,
+                           TotalWater, TotalWaterDay)
 
 WEB_DIR = Path(__file__).parent.parent / "web"
 
@@ -44,7 +45,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="İzmir Şehir Nabzı API",
     description="Daily dam levels, air quality and wholesale market prices of İzmir, "
-                "collected from İzmir Metropolitan Municipality open data.",
+                "collected from İzmir Metropolitan Municipality open data.\n\n"
+                "[← Siteye dön](/)",
     version="0.4.0",
     lifespan=lifespan,
 )
@@ -94,6 +96,21 @@ def list_dams(conn: DB) -> list[Dam]:
     return queries.list_dams(conn)
 
 
+@api.get("/dams/total", tags=["dams"])
+def dams_total(conn: DB) -> TotalWater:
+    """Usable water in all dams with a known capacity: the latest day and about a year earlier."""
+    total = queries.dams_total(conn)
+    if total is None:
+        raise HTTPException(404, "no day on which every dam reported")
+    return total
+
+
+@api.get("/dams/total/history", tags=["dams"])
+def dams_total_history(period: Range, conn: DB) -> list[TotalWaterDay]:
+    """Daily city-wide total; only days on which every dam reported."""
+    return queries.dams_total_history(conn, *period)
+
+
 @api.get("/dams/{dam_id}/readings", tags=["dams"])
 def dam_readings(dam_id: int, period: Range, conn: DB) -> list[DamReading]:
     if not queries.dam_exists(conn, dam_id):
@@ -125,6 +142,17 @@ def search_products(
     """Products with their latest average price, ready for suggestions while typing:
     names that start with the search text come first. Turkish letters are handled."""
     return queries.search_products(conn, search, market, limit)
+
+
+@api.get("/market/movers", tags=["market"])
+def market_movers(
+    conn: DB,
+    market: Market = "produce",
+    days: Annotated[int, Query(ge=1, le=90, description="Compare with the bulletin this many days earlier")] = 7,
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+) -> Movers:
+    """Products whose average price rose or fell most since the bulletin `days` days earlier."""
+    return queries.market_movers(conn, market, days, limit)
 
 
 @api.get("/market/products/{product_id}/prices", tags=["market"])

@@ -15,7 +15,7 @@ Data source: [İzmir Büyükşehir Belediyesi Açık Veri Portalı](https://acik
 - [x] **Phase 1 – Collector:** fetch, clean and store the data; backfill history; tests
 - [x] **Phase 2 – Automation:** runs every day on GitHub Actions and saves to a cloud PostgreSQL (Neon)
 - [x] **Phase 3 – REST API (FastAPI):** dams, air quality and prices as JSON, with interactive docs
-- [x] **Phase 4 – Website:** dams, market prices with search suggestions, air quality (deploy: in progress)
+- [x] **Phase 4 – Website:** dams year over year, map, market movers and seasons, air quality calendar (deploy: in progress)
 - [ ] Phase 5 – Trend analysis and simple forecasts
 
 ## Data collected
@@ -85,13 +85,23 @@ run turns it back on.
 .venv\Scripts\python.exe -m uvicorn nabiz.api:app --reload     # website: http://127.0.0.1:8000/
 ```
 
-One page in Turkish, served by the same FastAPI app (`web/`), plain HTML, CSS and JavaScript:
+A Turkish site served by the same FastAPI app (`web/`), plain HTML, CSS and JavaScript. A menu on the
+left opens one section at a time (`#barajlar`, `#harita`, `#hal`, `#hava`), so links can be shared and
+the back button works; on a phone the menu becomes a tab bar at the top. The API docs are linked only
+from the footer (they open in a new tab and link back to the site).
 
-- **Dams:** each dam drawn as a water tank filled to today's level, with a mark at last year's level;
-  the headline sentence is written from the data. Selecting a dam opens its history (1 year, 5 years, since 2010).
-- **Market prices:** search with suggestions while typing (debounced, keyboard accessible, older
-  requests cancelled), then the average price with its min–max band.
-- **Air quality:** latest PM10 / SO2 per station against the WHO 24-hour guideline.
+- **Dams:** the headline is the city's usable water in million m³, compared with the same day a year
+  earlier. A **year-over-year chart** puts this year and last year on the same January–December axis,
+  over a band showing the lowest and highest value of earlier years. Each dam is drawn as a water tank
+  with a mark at last year's level; selecting one opens its history (1 year, 5 years, since 2010).
+- **Map:** simplified district outlines with the dams (filled to their level) and the air stations;
+  a "gulf" view zooms in where most stations are.
+- **Market prices:** **the week's biggest risers and fallers** (both bulletin dates shown), search with
+  suggestions while typing (debounced, keyboard accessible, older requests cancelled), the average
+  price with its min–max band, and **which month is usually cheap**: each month is compared with the
+  12 months around it (a centred moving average), which removes the effect of inflation.
+- **Air quality:** latest PM10 / SO2 per station against the WHO 24-hour guideline, and a **yearly
+  calendar** (12 months x 31 days) of one station, coloured in steps of the WHO value.
 - **Charts are hand-drawn SVG** (no chart library): a crosshair tooltip that also works with the
   arrow keys, a table view of every chart, and **no line across missing days**, so the chart never
   shows values that were not measured. Stations and dams that stopped reporting are listed
@@ -105,11 +115,14 @@ API documentation: http://127.0.0.1:8000/docs
 | Endpoint | Returns |
 |---|---|
 | `GET /api/dams` | every dam: latest occupancy and the value about a year earlier |
+| `GET /api/dams/total` | usable water in all dams (m³ and %), latest day and a year earlier |
+| `GET /api/dams/total/history?start=&end=` | the same total for every day on which all dams reported |
 | `GET /api/dams/{id}/readings?start=&end=` | daily occupancy, volume and water level |
 | `GET /api/air/latest?pollutant=PM10` | latest daily average at every station (`PM10` or `SO2`) |
 | `GET /api/air/stations/{id}/readings?pollutant=&start=&end=` | daily values of one station |
 | `GET /api/market/products?search=biber&market=produce` | products with their latest price; names starting with the search come first |
 | `GET /api/market/products/{id}/prices?start=&end=` | daily min / avg / max price |
+| `GET /api/market/movers?market=produce&days=7` | products whose price rose or fell most since the bulletin `days` earlier |
 | `GET /api/stats` | rows and date range per source, time of the last collection |
 | `GET /api/health` | `{"status": "ok"}` when the database answers |
 
@@ -123,6 +136,10 @@ an unknown pollutant or market `422`.
   are checked and replaced.
 - **Turkish-aware search:** `"biber"` becomes `"BİBER"` before searching (Python's `upper()` would give
   `"BIBER"`). `%` and `_` typed by the user are escaped, so they are not treated as LIKE wildcards.
+- **City-wide water is computed, not summed from the volume column.** The municipality's occupancy
+  rate is measured on each dam's *usable* volume, and its stored volumes are not consistent over the
+  years, so total water = rate x official usable capacity (`sql/reference.sql`), counted only on days
+  when every dam reported.
 - **Tests** call the API with FastAPI's `TestClient`; the database dependency is replaced with the
   test's connection, so the data a test adds is rolled back afterwards.
 
@@ -170,9 +187,12 @@ nabiz/sync_cloud.py  copies the local data to the cloud database
 nabiz/api.py         REST API (FastAPI): endpoints, parameters, status codes
 nabiz/queries.py     SQL used by the API
 nabiz/schemas.py     JSON response models
-web/                 the website: index.html, styles.css, app.js (charts, search), logo.svg
+web/                 the website: index.html, styles.css, app.js (charts, map, search), logo.svg,
+                     izmir-map.json (district outlines)
+tools/build_map.py   builds web/izmir-map.json from the portal's district GeoJSON (~10 MB -> 40 KB)
 setup_db.py          creates the database and tables
 sql/schema.sql       table definitions
+sql/reference.sql    dam and station coordinates, dam capacities (from the open data portal)
 tests/               pytest tests and JSON samples
 .github/workflows/   tests on every push, daily collection
 ```

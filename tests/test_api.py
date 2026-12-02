@@ -97,6 +97,40 @@ def test_product_prices(client, conn):
     assert prices == [{"date": "1999-01-01", "min_price": 10.0, "avg_price": 15.0, "max_price": 20.0}]
 
 
+def test_total_water_uses_capacity_and_needs_every_dam(client, conn):
+    # Only the two test dams have a known capacity in this (rolled back) transaction.
+    conn.execute("UPDATE dams SET usable_capacity_m3 = NULL")
+    conn.execute("""INSERT INTO dams (name, usable_capacity_m3)
+                    VALUES ('Test Büyük', 1000000), ('Test Küçük', 100000)""")
+    readings = [("Test Büyük", YEAR_BEFORE, "10"), ("Test Küçük", YEAR_BEFORE, "50"),
+                ("Test Büyük", DAY, "50"), ("Test Küçük", DAY, "100"),
+                ("Test Büyük", date(1999, 1, 2), "60")]            # Test Küçük missing: day is skipped
+    for name, day, rate in readings:
+        store.save_dams(conn, [{"name": name, "reading_date": day, "occupancy_rate": Decimal(rate),
+                                "water_volume_m3": None, "water_level_m": None}])
+    total = client.get("/api/dams/total").json()
+    assert total["date"] == "1999-01-01"                          # the latest *complete* day
+    assert total["water_m3"] == 600000                            # 50% of 1,000,000 + 100% of 100,000
+    assert total["rate"] == 54.55                                 # 600,000 / 1,100,000
+    assert total["year_ago"]["water_m3"] == 150000
+    history = client.get("/api/dams/total/history", params={"start": "1998-01-01", "end": "1999-12-31"}).json()
+    assert [h["date"] for h in history] == ["1998-01-01", "1999-01-01"]
+
+
+def test_market_movers(client, conn):
+    conn.execute("DELETE FROM market_prices")                     # rolled back after the test
+    rows = {999201: ("TESTARTAN", "10", "15"), 999202: ("TESTDÜŞEN", "20", "10"), 999203: ("TESTSABİT", "5", "5")}
+    for source_id, (name, before, now) in rows.items():
+        for day, price in [(date(1998, 12, 25), before), (DAY, now)]:
+            store.save_market(conn, "produce", [{"source_id": source_id, "name": name, "unit": "KG",
+                                                 "category": None, "price_date": day, "min_price": Decimal(price),
+                                                 "avg_price": Decimal(price), "max_price": Decimal(price)}])
+    movers = client.get("/api/market/movers", params={"days": 7}).json()
+    assert movers["date"] == "1999-01-01" and movers["compared_with"] == "1998-12-25"
+    assert [(m["name"], m["change_pct"]) for m in movers["risers"]] == [("TESTARTAN", 50.0)]
+    assert [(m["name"], m["change_pct"]) for m in movers["fallers"]] == [("TESTDÜŞEN", -50.0)]
+
+
 def test_stats_counts_sources(client):
     sources = [s["source"] for s in client.get("/api/stats").json()["sources"]]
     assert sources == ["dams", "air", "market"]

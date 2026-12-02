@@ -14,14 +14,12 @@ Needs CLOUD_DATABASE_URL in .env (the local database is read as usual).
 import os
 import sys
 import time
-from pathlib import Path
 
 import psycopg
 from psycopg.rows import tuple_row
 
 from nabiz.db import database_url, get_connection
-
-SCHEMA = Path(__file__).parent.parent / "sql" / "schema.sql"
+from setup_db import apply_schema
 
 # (table, query on the local database, temp table columns, insert into the cloud table)
 # Parents come before children so the joins in the inserts find their rows.
@@ -108,7 +106,7 @@ def main() -> int:
         return 1
 
     with get_connection() as local, psycopg.connect(cloud_url, autocommit=True) as cloud:
-        cloud.execute(SCHEMA.read_text(encoding="utf-8"))  # make sure the tables exist
+        apply_schema(cloud)                       # make sure the tables and reference data exist
         for table, query, columns, insert in TABLES:
             started = time.monotonic()
             read, added = copy_table(local, cloud, query, columns, insert)
