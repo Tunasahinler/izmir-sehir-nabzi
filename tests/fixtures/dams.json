@@ -1,5 +1,6 @@
 {"data":[
  {"id":"1ec9444e-599c-4217-60b7-08df503b58fc","date":"2026-12-02","waterStatus":132693000.00,"usableWaterStatus":0,"occupancyRate":39.40,"waterLevel":51.53,"damWellFacility":{"id":"c7623aa5-5e0d-4fa5-5f6e-08de4e88add2","name":"Tahtalı Barajı"}},
  {"id":"f56e06c9-9d90-442f-60b8-08df503b58fc","date":"2026-12-02","waterStatus":2697000.00,"usableWaterStatus":0,"occupancyRate":33.59,"waterLevel":127.22,"damWellFacility":{"id":"b6125d55-aec5-4db4-5f6f-08de4e88add2","name":"Balçova Barajı "}},
+ {"id":"11111111-1111-1111-1111-111111111111","date":"2011-03-25","waterStatus":6387000.00,"usableWaterStatus":0,"occupancyRate":142.04,"waterLevel":82.00,"damWellFacility":{"id":"y","name":"Balçova Barajı"}},
  {"id":"00000000-0000-0000-0000-000000000000","date":"2026-12-02","waterStatus":null,"usableWaterStatus":0,"occupancyRate":null,"waterLevel":null,"damWellFacility":{"id":"x","name":"Ölçümsüz Baraj"}}
 ]}

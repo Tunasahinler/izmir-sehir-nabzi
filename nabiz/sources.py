@@ -51,12 +51,14 @@ def fetch_dams(day: date):
 
 
 def parse_dams(payload) -> list[dict]:
+    """Rows with a missing or impossible occupancy rate are skipped.
+    (The source really contains such values, e.g. Balçova Dam 142.04% on 2011-03-25.)"""
     if not payload:
         return []
     rows = []
     for item in payload.get("data") or []:
         rate = _to_decimal(item.get("occupancyRate"))
-        if rate is None:
+        if rate is None or not (0 <= rate <= 100):
             continue
         rows.append({
             "name": item["damWellFacility"]["name"].strip(),

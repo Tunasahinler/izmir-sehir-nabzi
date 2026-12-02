@@ -10,6 +10,7 @@ import sys
 import time
 from datetime import date, timedelta
 
+import psycopg
 import requests
 
 from nabiz import sources, store
@@ -46,7 +47,8 @@ def collect_day(conn, day: date, only: tuple[str, ...]) -> bool:
             status, saved = collect_source(conn, source, day)
             store.log_run(conn, source, day, saved, status)
             results.append(f"{source} {saved}" if status == "ok" else f"{source} -")
-        except (requests.RequestException, ValueError, KeyError) as exc:
+        except (requests.RequestException, psycopg.DatabaseError, ValueError, KeyError) as exc:
+            # A bad day is logged and skipped; it must not stop a long backfill.
             store.log_run(conn, source, day, 0, "error", f"{type(exc).__name__}: {exc}"[:500])
             results.append(f"{source} HATA")
             all_ok = False

@@ -65,6 +65,18 @@ def test_collect_source_saves_rows_from_api(conn, monkeypatch):
     assert collect.collect_source(conn, "air", TEST_DAY) == ("ok", 2)
 
 
+def test_database_error_is_logged_and_does_not_stop_the_run(conn, monkeypatch):
+    def broken_save(connection, rows):
+        raise errors.CheckViolation("simulated bad row")
+    monkeypatch.setattr(sources, "fetch_dams", lambda day: load_fixture("dams.json"))
+    monkeypatch.setattr(store, "save_dams", broken_save)
+    assert collect.collect_day(conn, TEST_DAY, ("dams",)) is False
+    logged = conn.execute(
+        "SELECT status, error FROM collection_runs WHERE source = 'dams' AND requested_date = %s", (TEST_DAY,)
+    ).fetchone()
+    assert logged["status"] == "error" and "CheckViolation" in logged["error"]
+
+
 def test_collect_source_reports_empty_day(conn, monkeypatch):
     monkeypatch.setattr(sources, "fetch_market", lambda market, day: None)
     assert collect.collect_source(conn, "fish", TEST_DAY) == ("empty", 0)

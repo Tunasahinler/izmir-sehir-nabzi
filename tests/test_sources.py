@@ -6,7 +6,8 @@ from nabiz import sources
 from tests.conftest import load_fixture
 
 
-def test_parse_dams_reads_values_and_skips_missing_rate():
+def test_parse_dams_reads_values_and_skips_missing_or_impossible_rate():
+    # The fixture also holds a real bad row from the source: 142.04% on 2011-03-25.
     rows = sources.parse_dams(load_fixture("dams.json"))
     assert [r["name"] for r in rows] == ["Tahtalı Barajı", "Balçova Barajı"]   # name is trimmed
     assert rows[0]["reading_date"] == date(2026, 12, 2)
