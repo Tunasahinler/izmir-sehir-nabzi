@@ -121,6 +121,7 @@ API documentation: http://127.0.0.1:8000/docs
 | `GET /api/air/latest?pollutant=PM10` | latest daily average at every station (`PM10` or `SO2`) |
 | `GET /api/air/stations/{id}/readings?pollutant=&start=&end=` | daily values of one station |
 | `GET /api/market/products?search=biber&market=produce` | products with their latest price; names starting with the search come first |
+| `GET /api/market/products/{id}` | one product with its latest price (the website uses it for shared links like `#hal/77`) |
 | `GET /api/market/products/{id}/prices?start=&end=` | daily min / avg / max price |
 | `GET /api/market/movers?market=produce&days=7` | products whose price rose or fell most since the bulletin `days` earlier |
 | `GET /api/stats` | rows and date range per source, time of the last collection |

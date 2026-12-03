@@ -20,8 +20,10 @@ const fmtMonthLong = new Intl.DateTimeFormat("tr-TR", { month: "long" });
 
 const pct = (v) => fmtPct.format(v / 100);           // 39.4 -> "%39,4"
 const signedPct = (v) => fmtSigned.format(v / 100);  // 12.5 -> "+%12,5"
-const tl = (v) => `${fmtMoney.format(v)} TL`;
-const million = (m3) => `${fmtNum.format(m3 / 1e6)} milyon m³`;
+const fmtPctWhole = new Intl.NumberFormat("tr-TR", { style: "percent", maximumFractionDigits: 0 });
+//   is a non-breaking space: "21,50" and "TL" never end up on two different lines.
+const tl = (v) => `${fmtMoney.format(v)} TL`;
+const million = (m3) => `${fmtNum.format(m3 / 1e6)} milyon m³`;
 const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -321,14 +323,20 @@ const PANELS = {
 };
 const loaded = new Set();
 
+// A product can be part of the address (#hal/123), so a price history can be shared as a link.
+const productInLink = () => Number(location.hash.match(/^#hal\/(\d+)$/)?.[1]) || null;
+
 function route(moveFocus) {
-  const name = location.hash.slice(1) in PANELS ? location.hash.slice(1) : "barajlar";
+  const asked = location.hash.slice(1).split("/")[0];
+  const name = asked in PANELS ? asked : "barajlar";
   for (const s of document.querySelectorAll("section.panel")) s.hidden = s.dataset.panel !== name;
   for (const a of document.querySelectorAll(".sections a")) {
     if (a.dataset.panel === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
   document.title = name === "barajlar" ? "İzmir Şehir Nabzı" : `${PANELS[name].title}, İzmir Şehir Nabzı`;
   if (!loaded.has(name)) { loaded.add(name); PANELS[name].load(); }
+  const linked = productInLink();
+  if (linked && market.product?.id !== linked) openLinkedProduct(linked);
   if (moveFocus) {
     window.scrollTo(0, 0);
     document.querySelector(`section[data-panel="${name}"] [tabindex="-1"]`)?.focus({ preventScroll: true });
@@ -452,7 +460,7 @@ function yearChart(host, d) {
   });
   for (const v of [0, 25, 50, 75, 100]) {
     svg("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: "grid" }, chart);
-    svg("text", { x: m.l - 8, y: Y(v), class: "tick", "text-anchor": "end", "dominant-baseline": "middle" }, chart).textContent = `%${v}`;
+    svg("text", { x: m.l - 8, y: Y(v), class: "tick", "text-anchor": "end", "dominant-baseline": "middle" }, chart).textContent = fmtPctWhole.format(v / 100);
   }
   for (let mo = 0; mo < 12; mo += narrow ? 2 : 1) {
     const t = new Date(REF_YEAR, mo, 15).getTime();
@@ -809,7 +817,7 @@ function optionMeta(p) {
 
 function renderOptions(query) {
   if (!market.options.length) {
-    list.replaceChildren(el("li", { class: "message", role: "option", "aria-disabled": "true", text: `"${query}" diye bir ürün yok. Başka bir adla deneyin.` }));
+    list.replaceChildren(el("li", { class: "message", role: "option", "aria-disabled": "true", text: `“${query}” diye bir ürün yok. Başka bir adla deneyin.` }));
   } else {
     list.replaceChildren(...market.options.map((p, i) => {
       const li = el("li", { id: `opt-${i}`, role: "option", "aria-selected": "false" },
@@ -873,8 +881,11 @@ onSeg("#market-filter", ({ market: m }) => {
   if (input.value.trim().length >= 2 && document.activeElement === input) suggest();
 });
 
-async function selectProduct(p) {
+// rememberInLink: put the product in the address. Not for the default product, so a plain
+// visit to #hal keeps a plain address.
+async function selectProduct(p, rememberInLink = true) {
   market.product = p;
+  if (rememberInLink) history.replaceState(null, "", `#hal/${p.id}`);
   const host = $("#price-chart");
   $("#product-name").textContent = titleCase(p.name);
   $("#product-price").replaceChildren();
@@ -942,12 +953,27 @@ onSeg("#price-range", ({ range }) => {
 });
 
 async function loadDefaultProduct() {
+  if (productInLink()) return;                  // the link names a product; route() opens it
   try {
     const [first] = await getJSON("/api/market/products", { search: "domates sera", market: "produce", limit: 1 });
-    if (first && !market.product) selectProduct(first);
+    if (first && !market.product) selectProduct(first, false);
   } catch {
     showError($("#price-chart"), "Hal fiyatlarına şu an ulaşamadık. Birkaç dakika sonra sayfayı yenileyin.");
   }
+}
+
+async function openLinkedProduct(id) {
+  let p;
+  try {
+    p = await getJSON(`/api/market/products/${id}`);
+  } catch {
+    // An old or mistyped link: fall back to the usual first product.
+    history.replaceState(null, "", "#hal");
+    loadDefaultProduct();
+    return;
+  }
+  input.value = titleCase(p.name);
+  selectProduct(p, false);
 }
 
 /**
@@ -1153,7 +1179,10 @@ async function drawCalendar() {
     ? `${year} yılında ${name} istasyonu ${rows.length} gün ölçüm yaptı. Bunların ${over} gününde ${POLLUTANTS[p]}, DSÖ sınırının (${guide} µg/m³) üstündeydi. Her kare bir gün; renk koyulaştıkça hava kirleniyor.`
     : `${name} istasyonunda ${year} yılı için ${POLLUTANTS[p]} ölçümü yok.`;
 
-  const grid = el("div", { class: "cal-grid", role: "img", "aria-label": $("#cal-sub").textContent });
+  const grid = el("div", {
+    class: "cal-grid", role: "img", tabIndex: 0,
+    "aria-label": `${$("#cal-sub").textContent} Günler arasında ok tuşlarıyla gezebilirsiniz.`,
+  });
   grid.append(el("span"));
   for (let d = 1; d <= 31; d++) grid.append(el("span", { class: d === 1 || d % 10 === 0 ? "cal-day show" : "cal-day", text: d, "aria-hidden": "true" }));
   for (let mo = 0; mo < 12; mo++) {
@@ -1168,24 +1197,56 @@ async function drawCalendar() {
     }
   }
 
+  // The same small card answers the mouse and the keyboard.
   const tip = el("div", { class: "tip", hidden: true });
   let on = null;
-  grid.addEventListener("pointerover", (e) => {
-    const cell = e.target.closest(".cell[data-date]");
-    if (!cell || cell === on) return;
+  function show(cell, announce) {
     on?.classList.remove("on");
     on = cell;
     cell.classList.add("on");
     const v = cell.dataset.v;
-    tip.replaceChildren(
-      el("strong", { text: v !== undefined ? `${fmtNum.format(Number(v))} µg/m³` : "Ölçüm yok" }),
-      el("span", { text: dayLabel(cell.dataset.date) }),
-      v !== undefined ? el("span", { text: Number(v) > guide ? `DSÖ sınırının ${fmtNum.format(Number(v) / guide)} katı` : "DSÖ sınırının altında" }) : null,
-    );
+    const lines = [
+      v !== undefined ? `${fmtNum.format(Number(v))} µg/m³` : "Ölçüm yok",
+      dayLabel(cell.dataset.date),
+      v === undefined ? null : Number(v) > guide ? `DSÖ sınırının ${fmtNum.format(Number(v) / guide)} katı` : "DSÖ sınırının altında",
+    ].filter(Boolean);
+    tip.replaceChildren(el("strong", { text: lines[0] }), ...lines.slice(1).map((text) => el("span", { text })));
     const rb = cell.getBoundingClientRect(), hb = host.getBoundingClientRect();
     placeTip(host, tip, rb.left - hb.left + rb.width / 2, rb.bottom - hb.top + 6);
+    if (announce) $("#cal-live").textContent = `${lines[1]}: ${[lines[0], ...lines.slice(2)].join(", ")}`;
+  }
+  function hide() { on?.classList.remove("on"); on = null; tip.hidden = true; }
+  const cellFor = (d) => (d.getFullYear() === year ? grid.querySelector(`[data-date="${isoDate(d)}"]`) : null);
+
+  grid.addEventListener("pointerover", (e) => {
+    const cell = e.target.closest(".cell[data-date]");
+    if (cell && cell !== on) show(cell, false);
   });
-  grid.addEventListener("pointerleave", () => { on?.classList.remove("on"); on = null; tip.hidden = true; });
+  grid.addEventListener("pointerleave", () => { if (document.activeElement !== grid) hide(); });
+  grid.addEventListener("focus", () => {
+    if (on) return;
+    const start = rows.length ? parseDate(rows.at(-1).date) : new Date(year, 0, 1);   // the newest measurement
+    const cell = cellFor(start);
+    if (cell) show(cell, true);
+  });
+  grid.addEventListener("blur", hide);
+  grid.addEventListener("keydown", (e) => {
+    if (!on) return;
+    const d = parseDate(on.dataset.date);
+    const sameDayIn = (month) => new Date(year, month, Math.min(d.getDate(), new Date(year, month + 1, 0).getDate()));
+    const next = {
+      ArrowLeft: () => addDays(d, -1),
+      ArrowRight: () => addDays(d, 1),
+      ArrowUp: () => sameDayIn(d.getMonth() - 1),      // a row up is the month before
+      ArrowDown: () => sameDayIn(d.getMonth() + 1),
+      Home: () => new Date(year, d.getMonth(), 1),
+      End: () => new Date(year, d.getMonth() + 1, 0),
+    }[e.key];
+    if (!next) return;
+    e.preventDefault();
+    const cell = cellFor(next());
+    if (cell) show(cell, true);
+  });
   host.replaceChildren(grid, tip);
 
   const range = (a, b) => `${fmtNum.format(a)}–${fmtNum.format(b)}`;

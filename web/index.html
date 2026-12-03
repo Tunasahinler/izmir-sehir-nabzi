@@ -6,6 +6,8 @@
   <title>İzmir Şehir Nabzı</title>
   <meta name="description" content="İzmir'in barajlarında ne kadar su var, halde ne zamlandı, hava ne kadar temiz. Belediyenin açık verilerinden her gün güncellenir.">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F2F5F4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141C21" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="İzmir Şehir Nabzı">
   <meta property="og:description" content="İzmir'in barajları, hal fiyatları ve havası; her sabah güncellenen açık veriyle.">
   <meta property="og:type" content="website">
@@ -51,7 +53,7 @@
 
       <!-- ================= Barajlar ================= -->
       <section id="barajlar" class="panel" data-panel="barajlar" aria-labelledby="dam-headline">
-        <h1 id="dam-headline" tabindex="-1">Barajlara bakıyoruz</h1>
+        <h1 id="dam-headline" tabindex="-1">Barajlara bakıyoruz…</h1>
         <p id="dam-sub" class="lede"></p>
 
         <div class="chart-head">
@@ -93,7 +95,7 @@
 
       <!-- ================= Harita ================= -->
       <section id="harita" class="panel" data-panel="harita" aria-labelledby="map-title" hidden>
-        <h2 id="map-title" tabindex="-1">İzmir haritası</h2>
+        <h1 id="map-title" class="h2" tabindex="-1">İzmir haritası</h1>
         <p class="lede">Barajlar ne kadar dolu, hava istasyonları son ölçümde ne kadar toz buldu? Hepsi ilçe sınırlarının üstünde.</p>
 
         <div class="map-tools">
@@ -110,11 +112,11 @@
           <div id="map" class="map-host"></div>
           <div class="map-list">
             <div>
-              <h3 class="h4">Barajlar</h3>
+              <h2 class="h4">Barajlar</h2>
               <ul id="map-dams" class="plain"></ul>
             </div>
             <div>
-              <h3 class="h4">İnce toz (PM10), µg/m³</h3>
+              <h2 class="h4">İnce toz (PM10), µg/m³</h2>
               <ul id="map-stations" class="plain"></ul>
             </div>
           </div>
@@ -124,13 +126,13 @@
 
       <!-- ================= Hal ================= -->
       <section id="hal" class="panel" data-panel="hal" aria-labelledby="hal-title" hidden>
-        <h2 id="hal-title" tabindex="-1">Hal fiyatları</h2>
+        <h1 id="hal-title" class="h2" tabindex="-1">Hal fiyatları</h1>
         <p class="lede">İzmir Hali'nde her gün açıklanan toptan fiyatlar, yani ürünler markete gelmeden önceki fiyatlar.</p>
 
         <div class="chart-head movers-head">
           <div>
-            <h3 class="h3">Haftanın enleri</h3>
-            <p id="movers-sub" class="note"></p>
+            <h2 class="h3">Haftanın enleri</h2>
+            <p id="movers-sub" class="note" aria-live="polite"></p>
           </div>
           <div class="seg" id="movers-market" role="group" aria-label="Hangi hal">
             <button type="button" data-market="produce" aria-pressed="true">Sebze-meyve</button>
@@ -139,22 +141,22 @@
         </div>
         <div class="movers">
           <div>
-            <h4>En çok zamlananlar</h4>
+            <h3>En çok zamlananlar</h3>
             <ol id="risers" class="mover-list"></ol>
           </div>
           <div>
-            <h4>En çok ucuzlayanlar</h4>
+            <h3>En çok ucuzlayanlar</h3>
             <ol id="fallers" class="mover-list"></ol>
           </div>
         </div>
 
-        <h3 class="h3 sub-head">Bir ürünün fiyatı nasıl değişti</h3>
+        <h2 class="h3 sub-head">Bir ürünün fiyatı nasıl değişti</h2>
         <div class="search-row">
           <div class="combo">
             <label for="product-search">Ürün ara</label>
             <input id="product-search" type="text" role="combobox" aria-autocomplete="list"
                    aria-expanded="false" aria-controls="product-options" autocomplete="off"
-                   spellcheck="false" placeholder="Örneğin domates, hamsi, limon">
+                   spellcheck="false" placeholder="Örneğin domates, hamsi, limon…">
             <ul id="product-options" role="listbox" aria-label="Öneriler" hidden></ul>
           </div>
           <div class="seg" id="market-filter" role="group" aria-label="Hangi halde aransın">
@@ -164,7 +166,7 @@
           </div>
         </div>
 
-        <div class="product-head">
+        <div class="product-head" aria-live="polite">
           <p id="product-name" class="product-name"></p>
           <p id="product-price" class="price"></p>
           <p id="product-compare" class="note"></p>
@@ -187,14 +189,14 @@
           <div id="price-table"></div>
         </details>
 
-        <h4 class="season-title">Hangi ay ucuz?</h4>
-        <p id="season-sub" class="note"></p>
+        <h3 class="h4 season-title">Hangi ay ucuz?</h3>
+        <p id="season-sub" class="note" aria-live="polite"></p>
         <div id="season" class="season"></div>
       </section>
 
       <!-- ================= Hava ================= -->
       <section id="hava" class="panel" data-panel="hava" aria-labelledby="hava-title" hidden>
-        <h2 id="hava-title" tabindex="-1">Hava kalitesi</h2>
+        <h1 id="hava-title" class="h2" tabindex="-1">Hava kalitesi</h1>
         <p id="air-sub" class="lede">Havadaki ince toz ve kükürt dioksit, istasyon istasyon.</p>
         <div class="seg" id="pollutant" role="group" aria-label="Neye bakılsın">
           <button type="button" data-pollutant="PM10" aria-pressed="true">İnce toz (PM10)</button>
@@ -205,8 +207,8 @@
 
         <div class="chart-head">
           <div>
-            <h3 class="h3">Bir yıl, gün gün</h3>
-            <p id="cal-sub" class="note"></p>
+            <h2 class="h3">Bir yıl, gün gün</h2>
+            <p id="cal-sub" class="note" aria-live="polite"></p>
           </div>
           <div class="pickers">
             <label>İstasyon <select id="cal-station"></select></label>
@@ -214,6 +216,7 @@
           </div>
         </div>
         <div id="calendar" class="calendar"></div>
+        <p id="cal-live" class="sr-only" aria-live="polite"></p>
         <ul id="cal-legend" class="legend cal-legend"></ul>
       </section>
 

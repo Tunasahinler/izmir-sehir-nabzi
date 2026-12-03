@@ -129,6 +129,21 @@ def like_pattern(text: str) -> str:
     return f"%{escape_like(text)}%"
 
 
+# Each product with its newest average price (if it was ever traded).
+PRODUCTS_WITH_LATEST_PRICE = """
+    SELECT p.id, p.market, p.name, p.unit, p.category,
+           lp.price_date AS latest_date, lp.avg_price AS latest_avg_price
+    FROM products p
+    LEFT JOIN LATERAL (
+        SELECT price_date, avg_price FROM market_prices m
+        WHERE m.product_id = p.id ORDER BY price_date DESC LIMIT 1
+    ) lp ON true"""
+
+
+def get_product(conn: psycopg.Connection, product_id: int) -> dict | None:
+    return conn.execute(PRODUCTS_WITH_LATEST_PRICE + " WHERE p.id = %s", (product_id,)).fetchone()
+
+
 def search_products(conn: psycopg.Connection, search: str | None, market: str | None,
                     limit: int) -> list[dict]:
     """Products whose name contains the search text.
@@ -138,13 +153,7 @@ def search_products(conn: psycopg.Connection, search: str | None, market: str | 
     """
     term = escape_like(turkish_upper(search.strip())) if search else ""
     return conn.execute(
-        """SELECT p.id, p.market, p.name, p.unit, p.category,
-                  lp.price_date AS latest_date, lp.avg_price AS latest_avg_price
-           FROM products p
-           LEFT JOIN LATERAL (
-               SELECT price_date, avg_price FROM market_prices m
-               WHERE m.product_id = p.id ORDER BY price_date DESC LIMIT 1
-           ) lp ON true
+        PRODUCTS_WITH_LATEST_PRICE + """
            WHERE p.name LIKE %(contains)s ESCAPE '\\'
              AND (%(market)s::text IS NULL OR p.market = %(market)s)
            ORDER BY p.name LIKE %(starts)s ESCAPE '\\' DESC,

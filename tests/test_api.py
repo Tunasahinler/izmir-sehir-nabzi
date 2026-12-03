@@ -90,6 +90,13 @@ def test_product_search_treats_percent_literally(client, conn):
     assert client.get("/api/market/products", params={"search": "%"}).json() == []
 
 
+def test_one_product_by_id(client, conn):
+    product_id = add_product(conn, "TESTLİMON", 999106)
+    body = client.get(f"/api/market/products/{product_id}").json()
+    assert (body["name"], body["latest_avg_price"]) == ("TESTLİMON", 15.0)
+    assert client.get("/api/market/products/0").status_code == 404
+
+
 def test_product_prices(client, conn):
     product_id = add_product(conn, "TESTDOMATES", 999103)
     prices = client.get(f"/api/market/products/{product_id}/prices",

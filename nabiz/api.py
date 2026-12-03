@@ -155,6 +155,15 @@ def market_movers(
     return queries.market_movers(conn, market, days, limit)
 
 
+@api.get("/market/products/{product_id}", tags=["market"])
+def product(product_id: int, conn: DB) -> Product:
+    """One product, e.g. for a shared link to its price history."""
+    found = queries.get_product(conn, product_id)
+    if found is None:
+        raise HTTPException(404, "product not found")
+    return found
+
+
 @api.get("/market/products/{product_id}/prices", tags=["market"])
 def product_prices(product_id: int, period: Range, conn: DB) -> list[Price]:
     if not queries.product_exists(conn, product_id):
