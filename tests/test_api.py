@@ -3,7 +3,6 @@ from datetime import date
 from decimal import Decimal
 
 from nabiz import store
-from nabiz.queries import like_pattern, turkish_upper
 
 DAY = date(1999, 1, 1)
 YEAR_BEFORE = date(1998, 1, 1)
@@ -79,6 +78,16 @@ def test_names_starting_with_the_search_come_first(client, conn):
     assert names == ["ZZBİBER DOLMA", "AA ZZBİBER"]
 
 
+def test_search_finds_words_in_any_order_and_without_turkish_letters(client, conn):
+    add_product(conn, "KABAK TAZE", 999107)
+    add_product(conn, "CILEK", 999108)
+    # The real database may hold the same products too, so only presence is checked.
+    found = client.get("/api/market/products", params={"search": "taze kabak"}).json()
+    assert ("KABAK TAZE", "Taze Kabak") in [(p["name"], p["display_name"]) for p in found]
+    found = client.get("/api/market/products", params={"search": "çilek"}).json()
+    assert ("CILEK", "Çilek") in [(p["name"], p["display_name"]) for p in found]
+
+
 def test_website_is_served_at_root(client):
     response = client.get("/")
     assert response.status_code == 200
@@ -93,7 +102,7 @@ def test_product_search_treats_percent_literally(client, conn):
 def test_one_product_by_id(client, conn):
     product_id = add_product(conn, "TESTLİMON", 999106)
     body = client.get(f"/api/market/products/{product_id}").json()
-    assert (body["name"], body["latest_avg_price"]) == ("TESTLİMON", 15.0)
+    assert (body["name"], body["display_name"], body["latest_avg_price"]) == ("TESTLİMON", "Testlimon", 15.0)
     assert client.get("/api/market/products/0").status_code == 404
 
 
@@ -134,7 +143,7 @@ def test_market_movers(client, conn):
                                                  "avg_price": Decimal(price), "max_price": Decimal(price)}])
     movers = client.get("/api/market/movers", params={"days": 7}).json()
     assert movers["date"] == "1999-01-01" and movers["compared_with"] == "1998-12-25"
-    assert [(m["name"], m["change_pct"]) for m in movers["risers"]] == [("TESTARTAN", 50.0)]
+    assert [(m["display_name"], m["change_pct"]) for m in movers["risers"]] == [("Testartan", 50.0)]
     assert [(m["name"], m["change_pct"]) for m in movers["fallers"]] == [("TESTDÜŞEN", -50.0)]
 
 
@@ -142,7 +151,3 @@ def test_stats_counts_sources(client):
     sources = [s["source"] for s in client.get("/api/stats").json()["sources"]]
     assert sources == ["dams", "air", "market"]
 
-
-def test_turkish_upper_and_like_pattern():
-    assert turkish_upper("biber ılık") == "BİBER ILIK"
-    assert like_pattern("50%_a") == "%50\\%\\_a%"

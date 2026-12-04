@@ -54,7 +54,8 @@ class AirReading(BaseModel):
 class Product(BaseModel):
     id: int
     market: str                           # produce or fish
-    name: str
+    name: str                             # as the municipality writes it: "KABAK TAZE"
+    display_name: str                     # as a person writes it: "Taze Kabak"
     unit: str
     category: str | None
     latest_date: dt.date | None
@@ -71,6 +72,7 @@ class Price(BaseModel):
 class PriceChange(BaseModel):
     id: int
     name: str
+    display_name: str
     unit: str
     price: float
     price_before: float

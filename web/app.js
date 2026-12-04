@@ -39,6 +39,11 @@ function titleCase(text) {
   return text.toLocaleLowerCase("tr").replace(/(^|[\s(\-\/])(\S)/g, (_, a, b) => a + b.toLocaleUpperCase("tr"));
 }
 
+// Upper case without Turkish letters, so "cilek" finds "Çilek". One letter in, one out, so a
+// position found in the folded text is the same position in the original (see nabiz/names.py).
+const FOLD = { Ç: "C", Ğ: "G", İ: "I", Ö: "O", Ş: "S", Ü: "U", Â: "A", Î: "I", Û: "U" };
+const fold = (text) => text.toLocaleUpperCase("tr").replace(/[ÇĞİÖŞÜÂÎÛ]/g, (c) => FOLD[c]);
+
 const UNITS = { KG: "kg", ADET: "adet", "BAĞ": "bağ" };
 const unitLabel = (u) => UNITS[u] || u.toLocaleLowerCase("tr");
 // "55,00 TL kilosu" reads like the market crier, "55,00 TL / kg" like a database.
@@ -764,7 +769,7 @@ async function loadMovers() {
 }
 
 function moverItem(p, marketName) {
-  const name = titleCase(p.name);
+  const name = p.display_name;
   const button = el("button", {
     type: "button",
     "aria-label": `${name}: ${tl(p.price_before)} iken ${tl(p.price)} oldu, ${signedPct(p.change_pct)}. Fiyat geçmişini aç.`,
@@ -799,12 +804,18 @@ function closeList() {
   market.active = -1;
 }
 
-// Bold the part of the name the user typed.
-function highlighted(name, query) {
-  const shown = titleCase(name);
-  const at = name.indexOf(query.toLocaleUpperCase("tr"));
-  if (at < 0) return [shown];
-  return [shown.slice(0, at), el("mark", { text: shown.slice(at, at + query.length) }), shown.slice(at + query.length)];
+// Bold the part of the name the user typed. The search matches words in any order, so when
+// the whole text is not in the name, the first word is marked.
+function highlighted(shown, query) {
+  const name = fold(shown);
+  let typed = fold(query);
+  let at = name.indexOf(typed);
+  if (at < 0) {
+    typed = typed.split(/\s+/)[0];
+    at = name.indexOf(typed);
+  }
+  if (at < 0 || !typed) return [shown];
+  return [shown.slice(0, at), el("mark", { text: shown.slice(at, at + typed.length) }), shown.slice(at + typed.length)];
 }
 
 function optionMeta(p) {
@@ -821,7 +832,7 @@ function renderOptions(query) {
   } else {
     list.replaceChildren(...market.options.map((p, i) => {
       const li = el("li", { id: `opt-${i}`, role: "option", "aria-selected": "false" },
-        el("span", {}, ...highlighted(p.name, query)),
+        el("span", {}, ...highlighted(p.display_name, query)),
         el("span", { class: "opt-meta", text: optionMeta(p) }),
       );
       li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(i); });
@@ -859,7 +870,7 @@ async function suggest() {
 function choose(i) {
   const p = market.options[i];
   if (!p) return;
-  input.value = titleCase(p.name);
+  input.value = p.display_name;
   closeList();
   selectProduct(p);
 }
@@ -887,7 +898,7 @@ async function selectProduct(p, rememberInLink = true) {
   market.product = p;
   if (rememberInLink) history.replaceState(null, "", `#hal/${p.id}`);
   const host = $("#price-chart");
-  $("#product-name").textContent = titleCase(p.name);
+  $("#product-name").textContent = p.display_name;
   $("#product-price").replaceChildren();
   $("#product-compare").textContent = "";
   host.classList.add("loading");
@@ -936,7 +947,7 @@ function drawPriceChart() {
   drawLater(host, () => lineChart(host, shown, {
     value: "avg_price", low: "min_price", high: "max_price", fmt: tl,
     tick: (v) => fmtNum.format(v),
-    label: `${titleCase(p.name)} ortalama fiyatı ve en düşük, en yüksek fiyat aralığı`,
+    label: `${p.display_name} ortalama fiyatı ve en düşük, en yüksek fiyat aralığı`,
     empty: "Bu ürün için seçilen aralıkta fiyat yok.",
   }));
   renderTable($("#price-table"), shown, [
@@ -972,7 +983,7 @@ async function openLinkedProduct(id) {
     loadDefaultProduct();
     return;
   }
-  input.value = titleCase(p.name);
+  input.value = p.display_name;
   selectProduct(p, false);
 }
 

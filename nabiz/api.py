@@ -135,12 +135,13 @@ def station_readings(station_id: int, period: Range, conn: DB,
 @api.get("/market/products", tags=["market"])
 def search_products(
     conn: DB,
-    search: Annotated[str | None, Query(max_length=50, description="Part of the name, e.g. biber")] = None,
+    search: Annotated[str | None, Query(max_length=50, description="Words of the name in any order, e.g. taze kabak")] = None,
     market: Market | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[Product]:
     """Products with their latest average price, ready for suggestions while typing:
-    names that start with the search text come first. Turkish letters are handled."""
+    names that start with the search text come first. Works with or without Turkish letters.
+    `display_name` is the readable name ("Taze Kabak") of the municipality's `name` ("KABAK TAZE")."""
     return queries.search_products(conn, search, market, limit)
 
 

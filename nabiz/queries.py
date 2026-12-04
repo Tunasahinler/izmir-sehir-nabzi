@@ -3,9 +3,11 @@
 Keeping the SQL here (and the HTTP details in api.py) means each part can be read
 and tested on its own.
 """
-from datetime import date
+from datetime import date, timedelta
 
 import psycopg
+
+from nabiz.names import display_name, fold
 
 
 # ---------- Dams ----------
@@ -113,20 +115,9 @@ def station_readings(conn: psycopg.Connection, station_id: int, pollutant: str,
 
 # ---------- Market prices ----------
 
-def turkish_upper(text: str) -> str:
-    """'biber' -> 'BİBER'. Python's upper() would give 'BIBER', which does not match the data."""
-    return text.replace("i", "İ").replace("ı", "I").upper()
-
-
-def escape_like(text: str) -> str:
-    """% and _ are wildcards in LIKE, so they are escaped: searching for "%" finds only names
-    that really contain "%"."""
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-def like_pattern(text: str) -> str:
-    """A LIKE pattern that matches the text literally anywhere in the name."""
-    return f"%{escape_like(text)}%"
+def with_display_name(row: dict) -> dict:
+    """Adds the readable name ("Taze Kabak") next to the municipality's ("KABAK TAZE")."""
+    return {**row, "display_name": display_name(row["name"])}
 
 
 # Each product with its newest average price (if it was ever traded).
@@ -141,27 +132,38 @@ PRODUCTS_WITH_LATEST_PRICE = """
 
 
 def get_product(conn: psycopg.Connection, product_id: int) -> dict | None:
-    return conn.execute(PRODUCTS_WITH_LATEST_PRICE + " WHERE p.id = %s", (product_id,)).fetchone()
+    row = conn.execute(PRODUCTS_WITH_LATEST_PRICE + " WHERE p.id = %s", (product_id,)).fetchone()
+    return with_display_name(row) if row else None
 
 
 def search_products(conn: psycopg.Connection, search: str | None, market: str | None,
                     limit: int) -> list[dict]:
-    """Products whose name contains the search text.
+    """Products whose name contains every word of the search text, in any order.
+
+    Both names are searched, with or without Turkish letters: "taze kabak", "kabak taze" and
+    "cilek" find "KABAK TAZE" (Taze Kabak) and "CILEK" (Çilek). There are only a few hundred
+    products, so this is done in Python, where display_name() lives.
 
     Ordered for suggestions while typing: names that start with the text come first, then
     products that were traded in the last 30 days, then the rest alphabetically.
     """
-    term = escape_like(turkish_upper(search.strip())) if search else ""
-    return conn.execute(
-        PRODUCTS_WITH_LATEST_PRICE + """
-           WHERE p.name LIKE %(contains)s ESCAPE '\\'
-             AND (%(market)s::text IS NULL OR p.market = %(market)s)
-           ORDER BY p.name LIKE %(starts)s ESCAPE '\\' DESC,
-                    lp.price_date >= CURRENT_DATE - 30 DESC NULLS LAST,
-                    p.name, p.market
-           LIMIT %(limit)s""",
-        {"contains": f"%{term}%", "starts": f"{term}%", "market": market, "limit": limit},
+    rows = conn.execute(
+        PRODUCTS_WITH_LATEST_PRICE + " WHERE (%(market)s::text IS NULL OR p.market = %(market)s)",
+        {"market": market},
     ).fetchall()
+    query = fold(search.strip()) if search else ""
+    words = query.split()
+    recent = date.today() - timedelta(days=30)
+
+    found = []
+    for row in map(with_display_name, rows):
+        names = (fold(row["display_name"]), fold(row["name"]))
+        if all(any(w in n for n in names) for w in words):
+            starts = any(n.startswith(query) for n in names)
+            traded = row["latest_date"] is not None and row["latest_date"] >= recent
+            found.append(((not starts, not traded, names[0], row["market"]), row))
+    found.sort(key=lambda pair: pair[0])
+    return [row for _, row in found[:limit]]
 
 
 def product_exists(conn: psycopg.Connection, product_id: int) -> bool:
@@ -199,6 +201,7 @@ def market_movers(conn: psycopg.Connection, market: str, days: int, limit: int) 
            WHERE p.market = %(market)s AND b.avg_price > 0 AND n.avg_price <> b.avg_price""",
         {"market": market, "now": dates["now"], "before": dates["before"]},
     ).fetchall()
+    rows = [with_display_name(r) for r in rows]
     risers = sorted((r for r in rows if r["change_pct"] > 0), key=lambda r: r["change_pct"], reverse=True)
     fallers = sorted((r for r in rows if r["change_pct"] < 0), key=lambda r: r["change_pct"])
     return {"date": dates["now"], "compared_with": dates["before"],
