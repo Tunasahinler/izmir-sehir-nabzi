@@ -19,7 +19,10 @@ DB_NAME = os.environ.get("NABIZ_DB", "izmir_nabiz")
 
 
 def database_url() -> str | None:
-    return os.environ.get("DATABASE_URL") or None
+    # A value pasted into a dashboard can bring a line break or the quotes from .env along;
+    # a connection string never starts or ends with either, so they are dropped.
+    url = os.environ.get("DATABASE_URL", "").strip().strip("'\"").strip()
+    return url or None
 
 
 def get_connection(dbname: str = DB_NAME) -> psycopg.Connection:
